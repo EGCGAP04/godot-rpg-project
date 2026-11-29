@@ -11,7 +11,7 @@ namespace GodotRPGProject.Tests;
 public class EncounterValuesTests
 {
 	private static EnemyValues Enemy(string id, long experience = 5) =>
-		new(id, EnemyValues.NameKeyOf(id), TestTuning.Stats(healthPoints: 10), experience);
+		new(id, EnemyValues.NameKeyOf(id), TestTuning.Stats(healthPoints: 10), experience, attackWeight: 0, skills: TestFights.NoSkills);
 
 	[Fact]
 	public void Constructor_KeepsTheIdAndTheEnemiesInTheirOrder()

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 /// <summary>
@@ -18,8 +19,12 @@ using System.Text.RegularExpressions;
 /// Checked here, once, when it is built. The name key is always <c>skill.&lt;id&gt;</c>,
 /// so an id is enough to find the name. A skill may cost nothing.
 /// </para>
+/// <para>
+/// Two skills with the same values are equal, effects included, so a character or an
+/// enemy that carries skills compares by what they are.
+/// </para>
 /// </remarks>
-public sealed class SkillValues
+public sealed record SkillValues
 {
 	private static readonly Regex IdShape = new(@"^[a-z][a-z0-9_]*\z");
 
@@ -55,6 +60,34 @@ public sealed class SkillValues
 	/// <summary>One at least, each applied to every target in this order.</summary>
 	public IReadOnlyList<EffectValues> Effects { get; }
 
+	/// <summary>
+	/// Whether using the skill heals anyone: an effect that heals, or damage that steals
+	/// life. Nothing heals in the Real world, so no skill that does can be used there.
+	/// </summary>
+	public bool Heals => Effects.Any(effect => !effect.IsDamage || effect.DrainPercent > 0);
+
 	/// <summary>The name key a skill with this id has.</summary>
 	public static string NameKeyOf(string id) => $"skill.{id}";
+
+	public bool Equals(SkillValues other) =>
+		other is not null
+		&& Id == other.Id
+		&& NameKey == other.NameKey
+		&& ManaCost == other.ManaCost
+		&& Target == other.Target
+		&& Effects.SequenceEqual(other.Effects);
+
+	public override int GetHashCode()
+	{
+		var hash = new HashCode();
+		hash.Add(Id);
+		hash.Add(NameKey);
+		hash.Add(ManaCost);
+		hash.Add(Target);
+
+		foreach (EffectValues effect in Effects)
+			hash.Add(effect);
+
+		return hash.ToHashCode();
+	}
 }

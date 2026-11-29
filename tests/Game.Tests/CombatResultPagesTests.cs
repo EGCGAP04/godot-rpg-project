@@ -173,8 +173,8 @@ public class CombatResultPagesTests
 			.SelectMany(table => table.Entries)
 			.ToDictionary(entry => entry.Key, entry => entry.Text);
 		var roster = new CharacterRosterValues(
-			new CharacterValues("demo_hero", "speaker.demo_hero", 12, TestRoster.Growth(40, 1), TestRoster.Growth(20, 5), TestRoster.Growth(30, 10)),
-			new[] { new CharacterValues("demo_friend", "speaker.demo_friend", 12, TestRoster.Growth(40, 1), TestRoster.Growth(20, 5), TestRoster.Growth(30, 10)) });
+			new CharacterValues("demo_hero", "speaker.demo_hero", 12, TestRoster.Growth(40, 1), TestRoster.Growth(20, 5), TestRoster.Growth(30, 10), TestRoster.NoSkills, TestRoster.NoSkills, TestRoster.NoSkills),
+			new[] { new CharacterValues("demo_friend", "speaker.demo_friend", 12, TestRoster.Growth(40, 1), TestRoster.Growth(20, 5), TestRoster.Growth(30, 10), TestRoster.NoSkills, TestRoster.NoSkills, TestRoster.NoSkills) });
 		var party = new PartyState(roster, TestRoster.Curves());
 		party.Recruit("demo_friend");
 		party.Award(World.Fantasy, 5);

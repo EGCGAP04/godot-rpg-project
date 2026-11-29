@@ -125,6 +125,91 @@ public class SkillDataTests
 		return effects;
 	}
 
+	/// <summary>
+	/// The skill a reference such as <c>ExtResource("4_spark")</c> names, read from its file
+	/// among <paramref name="skillFiles"/>. Each reason it is not one goes into
+	/// <paramref name="problems"/>, starting with <paramref name="what"/>.
+	/// </summary>
+	/// <remarks>
+	/// A reference carries a uid exactly when the file it names has one, and then that same
+	/// uid. One that is another file's would load that file, whatever the path says; one
+	/// missing where the file has a uid was written by hand, since the editor writes it on
+	/// every reference it saves. A skill file written by hand has no uid until the editor
+	/// saves it, and then the references to it are named by their path alone.
+	/// </remarks>
+	public static SkillValues ReadSkillReference(List<CharacterDataTests.Section> sections, string reference, IReadOnlyDictionary<string, string> skillFiles, string what, List<string> problems)
+	{
+		Match match = Regex.Match(reference ?? "", @"^ExtResource\(""([^""]+)""\)$");
+		CharacterDataTests.Section target = match.Success
+			? sections.FirstOrDefault(section => section.Kind == "ext_resource" && section.Attributes.GetValueOrDefault("id") == match.Groups[1].Value)
+			: null;
+
+		string path = target?.Attributes.GetValueOrDefault("path") ?? "";
+		string file = path.StartsWith("res://", StringComparison.Ordinal) ? path["res://".Length..] : "";
+
+		if (target == null || !skillFiles.TryGetValue(file, out string text))
+		{
+			problems.Add($"{what}, '{reference}', is not a skill file of the game.");
+			return null;
+		}
+
+		string own = CharacterDataTests.Sections(text).FirstOrDefault(section => section.Kind == "gd_resource")?.Attributes.GetValueOrDefault("uid");
+		string given = target.Attributes.GetValueOrDefault("uid");
+
+		if (given != own)
+		{
+			problems.Add(own == null
+				? $"{what} names {file} as {given}, and that file has no uid yet."
+				: $"{what} names {file} {(given == null ? "with no uid" : $"as {given}")}, and that file's uid is {own}.");
+			return null;
+		}
+
+		(SkillValues skill, List<string> found) = Read(text);
+
+		if (skill == null)
+			problems.Add($"{what}, {file}, is not a skill: {string.Join(" ", found)}");
+
+		return skill;
+	}
+
+	/// <summary>
+	/// The skills a list such as <c>Array[ExtResource("3_skill")]([ExtResource("4_spark")])</c>
+	/// names, each through <see cref="ReadSkillReference"/>. A list the file leaves out
+	/// (<paramref name="written"/> is null) is empty.
+	/// </summary>
+	public static List<SkillValues> ReadSkillList(List<CharacterDataTests.Section> sections, string written, IReadOnlyDictionary<string, string> skillFiles, string what, List<string> problems)
+	{
+		var skills = new List<SkillValues>();
+
+		if (written == null)
+			return skills;
+
+		string script = sections
+			.Where(section => section.Kind == "ext_resource" && section.Attributes.GetValueOrDefault("path") == "res://Skills/SkillData.cs")
+			.Select(section => section.Attributes.GetValueOrDefault("id"))
+			.FirstOrDefault();
+
+		Match list = Regex.Match(written, @"^Array\[ExtResource\(""([^""]+)""\)\]\(\[(.*)\]\)$");
+
+		if (!list.Success || script == null || list.Groups[1].Value != script)
+		{
+			problems.Add($"{what} is '{written}', not a list of SkillData.");
+			return skills;
+		}
+
+		string[] entries = list.Groups[2].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+		for (int i = 0; i < entries.Length; i++)
+		{
+			SkillValues skill = ReadSkillReference(sections, entries[i], skillFiles, $"{what}' entry {i + 1}", problems);
+
+			if (skill != null)
+				skills.Add(skill);
+		}
+
+		return skills;
+	}
+
 	/// <summary>The skill a file stands for, or the reasons it is not one.</summary>
 	public static (SkillValues Skill, List<string> Problems) Read(string text)
 	{

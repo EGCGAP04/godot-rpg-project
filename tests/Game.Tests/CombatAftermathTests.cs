@@ -22,7 +22,7 @@ public class CombatAftermathTests
 	private static EncounterValues Foe(int healthPoints = 4, int attackDamage = 25) =>
 		new("test_group", new[]
 		{
-			new EnemyValues("foe", "enemy.foe", TestTuning.Stats(healthPoints: healthPoints, attackDamage: attackDamage, agility: 10, hitRate: 100), FoeExperience)
+			new EnemyValues("foe", "enemy.foe", TestTuning.Stats(healthPoints: healthPoints, attackDamage: attackDamage, agility: 10, hitRate: 100), FoeExperience, attackWeight: 0, skills: TestFights.NoSkills)
 		},
 		cannotFlee: false);
 
@@ -322,7 +322,7 @@ public class CombatAftermathTests
 		(CombatLineup _, CombatRunner runner) = AWinWhereAbeGoesDown(HeroAndAbe());
 
 		CombatLineup ofOne = CombatLineup.For(Party(), World.Fantasy, Foe());
-		CombatLineup otherEnemies = CombatLineup.For(HeroAndAbe(), World.Fantasy, new EncounterValues("other", new[] { new EnemyValues("weak", "enemy.weak", TestTuning.Stats(healthPoints: 4), 1) }, cannotFlee: false));
+		CombatLineup otherEnemies = CombatLineup.For(HeroAndAbe(), World.Fantasy, new EncounterValues("other", new[] { new EnemyValues("weak", "enemy.weak", TestTuning.Stats(healthPoints: 4), 1, attackWeight: 0, skills: TestFights.NoSkills) }, cannotFlee: false));
 
 		Assert.Throws<ArgumentException>(() => CombatAftermath.Of(ofOne, runner));
 		Assert.Throws<ArgumentException>(() => CombatAftermath.Of(otherEnemies, runner));

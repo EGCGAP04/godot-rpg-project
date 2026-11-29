@@ -86,4 +86,34 @@ public class SkillValuesTests
 
 		Assert.Equal(new[] { Spark }, skill.Effects);
 	}
+
+	[Theory]
+	[InlineData(EffectKind.AttackDamage, 0, false)]
+	[InlineData(EffectKind.FixedDamage, 0, false)]
+	[InlineData(EffectKind.AttackDamage, 1, true)]
+	[InlineData(EffectKind.HealthShare, 0, true)]
+	[InlineData(EffectKind.FixedHealth, 0, true)]
+	public void ASkill_Heals_WhenAnEffectHealsOrStealsLife(EffectKind kind, int drainPercent, bool heals)
+	{
+		// A damage skill's other effect, Spark, steals nothing, so only the one tried can heal.
+		var effect = new EffectValues(kind, 10, perLevelPercent: 0, drainPercent);
+		SkillValues skill = effect.IsDamage
+			? Skill(target: SkillTarget.OneFoe, effects: new[] { Spark, effect })
+			: Skill(target: SkillTarget.OneAlly, effects: new[] { effect });
+
+		Assert.Equal(heals, skill.Heals);
+	}
+
+	[Fact]
+	public void TwoSkills_WithTheSameValues_AreEqual()
+	{
+		var second = new EffectValues(EffectKind.FixedDamage, 4, perLevelPercent: 10, drainPercent: 0);
+
+		Assert.Equal(Skill(effects: new[] { Spark, second }), Skill(effects: new[] { Spark, second }));
+		Assert.Equal(Skill(effects: new[] { Spark, second }).GetHashCode(), Skill(effects: new[] { Spark, second }).GetHashCode());
+		Assert.NotEqual(Skill(effects: new[] { Spark, second }), Skill(effects: new[] { second, Spark }));
+		Assert.NotEqual(Skill(effects: new[] { Spark }), Skill(effects: new[] { Spark, Spark }));
+		Assert.NotEqual(Skill(manaCost: 3), Skill(manaCost: 4));
+		Assert.NotEqual(Skill(target: SkillTarget.OneFoe), Skill(target: SkillTarget.AllFoes));
+	}
 }

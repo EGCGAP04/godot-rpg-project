@@ -1,6 +1,13 @@
 [gd_resource type="Resource" script_class="EnemyData" format=3 uid="uid://cp72jht0wmf4m"]
 
 [ext_resource type="Script" uid="uid://vwkaouolbgoh" path="res://Enemy/EnemyData.cs" id="1_data"]
+[ext_resource type="Script" uid="uid://ou7uryjfxfom" path="res://Enemy/EnemySkill.cs" id="2_entry"]
+[ext_resource type="Resource" path="res://Skills/demo_spark.tres" id="3_spark"]
+
+[sub_resource type="Resource" id="Resource_spark"]
+script = ExtResource("2_entry")
+Skill = ExtResource("3_spark")
+Weight = 1
 
 [resource]
 script = ExtResource("1_data")
@@ -8,7 +15,10 @@ Id = "demo_nimble"
 NameKey = "enemy.demo_nimble"
 HealthPoints = 6
 AttackDamage = 2
+ManaPoints = 6
 Agility = 600
 HitRate = 90
 Experience = 8
+AttackWeight = 2
+Skills = Array[ExtResource("2_entry")]([SubResource("Resource_spark")])
 metadata/_custom_type_script = "uid://vwkaouolbgoh"

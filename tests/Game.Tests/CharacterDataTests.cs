@@ -42,6 +42,9 @@ public class CharacterDataTests
 
 	private static readonly string[] Worlds = { "Real", "Fantasy", "Nightmare" };
 
+	private static readonly string[] ExpectedProperties =
+		{ "Id", "NameKey", "RealAge", "Real", "Fantasy", "Nightmare", "RealSkills", "FantasySkills", "NightmareSkills" };
+
 	/// <summary>One <c>[heading]</c> of a <c>.tres</c> with the <c>name = value</c> lines under it.</summary>
 	public sealed record Section(string Kind, IReadOnlyDictionary<string, string> Attributes, IReadOnlyDictionary<string, string> Values);
 
@@ -73,8 +76,12 @@ public class CharacterDataTests
 		return sections;
 	}
 
+	/// <summary>The character a file stands for, with the game's skill files, or the reasons it is not one.</summary>
+	public static (CharacterValues Character, List<string> Problems) Read(string text) => Read(text, SkillDataTests.SkillFiles());
+
 	/// <summary>The character a file stands for, or the reasons it is not one.</summary>
-	public static (CharacterValues Character, List<string> Problems) Read(string text)
+	/// <param name="skillFiles">The skill files its lists may name, by their path under <c>Game/</c>.</param>
+	public static (CharacterValues Character, List<string> Problems) Read(string text, IReadOnlyDictionary<string, string> skillFiles)
 	{
 		var problems = new List<string>();
 		List<Section> sections = Sections(text);
@@ -82,6 +89,16 @@ public class CharacterDataTests
 
 		if (resource == null)
 			return (null, new List<string> { "no [resource] section." });
+
+		foreach (string name in resource.Values.Keys.Where(key => key != "script" && !key.StartsWith("metadata/", StringComparison.Ordinal)))
+		{
+			if (!ExpectedProperties.Contains(name))
+				problems.Add($"it writes '{name}', which CharacterData does not have.");
+		}
+
+		var skills = Worlds.ToDictionary(
+			world => world,
+			world => SkillDataTests.ReadSkillList(sections, resource.Values.GetValueOrDefault($"{world}Skills"), skillFiles, $"the {world} world's skills", problems));
 
 		string growthScript = sections
 			.Where(section => section.Kind == "ext_resource" && section.Attributes.GetValueOrDefault("path") == "res://Stats/StatGrowth.cs")
@@ -149,7 +166,7 @@ public class CharacterDataTests
 
 		try
 		{
-			return (new CharacterValues(id, Text("NameKey"), realAge, growths["Real"], growths["Fantasy"], growths["Nightmare"]), problems);
+			return (new CharacterValues(id, Text("NameKey"), realAge, growths["Real"], growths["Fantasy"], growths["Nightmare"], skills["Real"], skills["Fantasy"], skills["Nightmare"]), problems);
 		}
 		catch (ArgumentException exception)
 		{
@@ -165,6 +182,14 @@ public class CharacterDataTests
 			.Select(path => (File: Path.GetRelativePath(ProjectFiles.GameDirectory, path).Replace('\\', '/'), Text: File.ReadAllText(path)))
 			.Where(file => file.Text.Contains("script_class=\"CharacterData\""))
 			.ToDictionary(file => file.File, file => file.Text);
+
+	[Fact]
+	public void TheResource_ExportsTheValuesThisTestKnows()
+	{
+		// When this fails, a property was added to or removed from CharacterData: update the
+		// list above and CharacterData.ToValues together.
+		Assert.Equal(ExpectedProperties, EnemyDataTests.ExportedProperties(ProjectFiles.ReadText("Characters", "CharacterData.cs")));
+	}
 
 	[Fact]
 	public void TheGrowthResource_ExportsTheValuesThisTestKnows()
@@ -289,6 +314,98 @@ public class CharacterDataTests
 		Assert.Contains(from, sample);
 
 		(CharacterValues character, List<string> problems) = Read(sample.Replace(from, to));
+
+		Assert.Null(character);
+		Assert.Contains(problems, problem => problem.Contains(expectedProblem, StringComparison.Ordinal));
+	}
+
+	// --- Skills, per world (#106) ---
+
+	[Fact]
+	public void ThePlaceholders_HaveTheSkillsTheDraftSays()
+	{
+		// Nothing heals in the Real world and there is almost no combat there, so no
+		// placeholder has a skill in it. Focusing and meditating are every member's.
+		Dictionary<string, CharacterValues> characters = CharacterFiles().Values.Select(text => Read(text).Character).ToDictionary(character => character.Id);
+
+		string[] Ids(string id, World world) => characters[id].SkillsIn(world).Select(skill => skill.Id).ToArray();
+
+		Assert.Equal(new[] { "demo_spark", "demo_wave" }, Ids("demo_hero", World.Fantasy));
+		Assert.Equal(new[] { "demo_spark" }, Ids("demo_hero", World.Nightmare));
+		Assert.Equal(new[] { "demo_mend" }, Ids("demo_friend", World.Fantasy));
+		Assert.Equal(new[] { "demo_mend" }, Ids("demo_friend", World.Nightmare));
+		Assert.Equal(new[] { "demo_flurry", "demo_leech" }, Ids("demo_newcomer", World.Fantasy));
+		Assert.Equal(new[] { "demo_leech" }, Ids("demo_newcomer", World.Nightmare));
+		Assert.All(characters.Values, character => Assert.Empty(character.SkillsIn(World.Real)));
+	}
+
+	private static string SampleSkill(string id, int target, int kind, string uid = null) => $"""
+		[gd_resource type="Resource" script_class="SkillData" format=3{(uid == null ? "" : $" uid=\"{uid}\"")}]
+
+		[ext_resource type="Script" path="res://Skills/SkillData.cs" id="1_s"]
+		[ext_resource type="Script" path="res://Skills/EffectData.cs" id="2_e"]
+
+		[sub_resource type="Resource" id="Resource_e"]
+		script = ExtResource("2_e")
+		Kind = {kind}
+		Amount = 100
+
+		[resource]
+		script = ExtResource("1_s")
+		Id = "{id}"
+		NameKey = "skill.{id}"
+		Target = {target}
+		Effects = Array[ExtResource("2_e")]([SubResource("Resource_e")])
+
+		""";
+
+	private static readonly Dictionary<string, string> SampleSkills = new()
+	{
+		["Skills/sample_hit.tres"] = SampleSkill("sample_hit", target: 1, kind: 1),
+		["Skills/sample_heal.tres"] = SampleSkill("sample_heal", target: 2, kind: 3),
+		["Skills/sample_saved.tres"] = SampleSkill("sample_saved", target: 3, kind: 2, uid: "uid://saved")
+	};
+
+	private static readonly string SampleWithSkills = Sample.Replace("\r\n", "\n")
+		.Replace(
+			"[ext_resource type=\"Script\" uid=\"uid://b\" path=\"res://Stats/StatGrowth.cs\" id=\"2_g\"]\n",
+			"[ext_resource type=\"Script\" uid=\"uid://b\" path=\"res://Stats/StatGrowth.cs\" id=\"2_g\"]\n"
+			+ "[ext_resource type=\"Script\" uid=\"uid://k\" path=\"res://Skills/SkillData.cs\" id=\"3_k\"]\n"
+			+ "[ext_resource type=\"Resource\" path=\"res://Skills/sample_hit.tres\" id=\"4_hit\"]\n"
+			+ "[ext_resource type=\"Resource\" path=\"res://Skills/sample_heal.tres\" id=\"5_heal\"]\n"
+			+ "[ext_resource type=\"Resource\" uid=\"uid://saved\" path=\"res://Skills/sample_saved.tres\" id=\"6_saved\"]\n")
+		.Replace(
+			"Nightmare = SubResource(\"Resource_n\")\n",
+			"Nightmare = SubResource(\"Resource_n\")\n"
+			+ "RealSkills = Array[ExtResource(\"3_k\")]([ExtResource(\"4_hit\")])\n"
+			+ "FantasySkills = Array[ExtResource(\"3_k\")]([ExtResource(\"4_hit\"), ExtResource(\"5_heal\"), ExtResource(\"6_saved\")])\n");
+
+	[Fact]
+	public void Read_FindsTheSkillsOfASample_InEachWorld()
+	{
+		(CharacterValues character, List<string> problems) = Read(SampleWithSkills, SampleSkills);
+
+		Assert.Empty(problems);
+		Assert.Equal(new[] { "sample_hit" }, character.SkillsIn(World.Real).Select(skill => skill.Id));
+		Assert.Equal(new[] { "sample_hit", "sample_heal", "sample_saved" }, character.SkillsIn(World.Fantasy).Select(skill => skill.Id));
+		Assert.Empty(character.SkillsIn(World.Nightmare));
+	}
+
+	[Theory]
+	[InlineData("FantasySkills = ", "FantasySkils = ", "'FantasySkils'")]
+	[InlineData("RealSkills = Array[ExtResource(\"3_k\")]", "RealSkills = Array[ExtResource(\"2_g\")]", "not a list of SkillData")]
+	[InlineData("([ExtResource(\"4_hit\")])", "([ExtResource(\"9_none\")])", "not a skill file")]
+	[InlineData("path=\"res://Skills/sample_heal.tres\"", "path=\"res://Skills/missing.tres\"", "not a skill file")]
+	[InlineData("uid=\"uid://saved\" path=", "path=", "with no uid")]
+	[InlineData("uid=\"uid://saved\" path=", "uid=\"uid://other\" path=", "as uid://other")]
+	[InlineData("[ext_resource type=\"Resource\" path=\"res://Skills/sample_hit.tres\"", "[ext_resource type=\"Resource\" uid=\"uid://hit\" path=\"res://Skills/sample_hit.tres\"", "has no uid yet")]
+	[InlineData("RealSkills = Array[ExtResource(\"3_k\")]([ExtResource(\"4_hit\")])", "RealSkills = Array[ExtResource(\"3_k\")]([ExtResource(\"5_heal\")])", "nothing heals there")]
+	[InlineData("ExtResource(\"5_heal\"), ExtResource(\"6_saved\")", "ExtResource(\"5_heal\"), ExtResource(\"4_hit\")", "twice")]
+	public void Read_ReportsABrokenSampleOfSkills(string from, string to, string expectedProblem)
+	{
+		Assert.Contains(from, SampleWithSkills);
+
+		(CharacterValues character, List<string> problems) = Read(SampleWithSkills.Replace(from, to), SampleSkills);
 
 		Assert.Null(character);
 		Assert.Contains(problems, problem => problem.Contains(expectedProblem, StringComparison.Ordinal));
