@@ -280,8 +280,8 @@ public partial class Main : Node2D
 		// Everything from here on comes last, on purpose. An exception thrown in a signal
 		// handler is logged and the game goes on, but the rest of the handler does not
 		// run: anywhere earlier, a failure here would leave the game paused under the
-		// overlay. Here, the worst it can do is lose this fight's experience or leave the
-		// fight out of the history.
+		// overlay. Here, the worst it can do is lose this fight's experience or items, or
+		// leave the fight out of the history.
 		World world = aftermath.World;
 		PartyState party = Party.Instance.State;
 
@@ -294,6 +294,10 @@ public partial class Main : Node2D
 		// is healed after every fight, however it ended, until #107 gives each world its rules.
 		foreach (string id in party.Members)
 			party.FullHeal(id, world);
+
+		// The items the fight spent, after the party and before the history, which stays last.
+		// Spent is spent, however the fight ended.
+		aftermath.ApplyTo(Inventory.Instance.State);
 
 		DecisionRegistry.Instance.State.RecordCombat(world, GameState.Instance.CurrentCycle, aftermath.Lineup.Encounter, aftermath.Outcome);
 	}

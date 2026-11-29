@@ -69,7 +69,7 @@ public class CombatRunnerTests
 			skills: TestRoster.NoSkills);
 
 	private static CombatRunner Start(ScriptedCombatRandom random, CombatantSetup[] party, CombatantSetup[] enemies, CombatTuningValues tuning = null, bool canFlee = true) =>
-		CombatRunner.Start(party, enemies, canFlee, TestTuning.Formulas(), tuning ?? TestTuning.Combat(), random);
+		CombatRunner.Start(party, enemies, TestFights.NoItems, canFlee, TestTuning.Formulas(), tuning ?? TestTuning.Combat(), random);
 
 	/// <summary>Submits the orders, answers every enemy attack as worked out, and hands over the round's events.</summary>
 	private static IReadOnlyList<CombatEvent> PlayRound(CombatRunner runner, params CombatOrder[] orders)
@@ -153,11 +153,12 @@ public class CombatRunnerTests
 		var random = new ScriptedCombatRandom();
 		CombatantSetup[] one = { Fighter(30, 10, 20) };
 
-		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(null, one, true, TestTuning.Formulas(), TestTuning.Combat(), random));
-		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, null, true, TestTuning.Formulas(), TestTuning.Combat(), random));
-		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, one, true, null, TestTuning.Combat(), random));
-		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, one, true, TestTuning.Formulas(), null, random));
-		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, one, true, TestTuning.Formulas(), TestTuning.Combat(), null));
+		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(null, one, TestFights.NoItems, true, TestTuning.Formulas(), TestTuning.Combat(), random));
+		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, null, TestFights.NoItems, true, TestTuning.Formulas(), TestTuning.Combat(), random));
+		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, one, null, true, TestTuning.Formulas(), TestTuning.Combat(), random));
+		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, one, TestFights.NoItems, true, null, TestTuning.Combat(), random));
+		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, one, TestFights.NoItems, true, TestTuning.Formulas(), null, random));
+		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, one, TestFights.NoItems, true, TestTuning.Formulas(), TestTuning.Combat(), null));
 	}
 
 	// --- A round ---

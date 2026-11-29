@@ -92,7 +92,7 @@ public class CombatantNamesTests
 		var texts = new Dictionary<string, string>(Texts) { ["enemy.foe"] = "Foe" };
 		PartyState party = TestRoster.Party("abe");
 		party.Recruit("abe");
-		CombatLineup lineup = CombatLineup.For(party, World.Fantasy, new EncounterValues("pair", TestFights.Foe().Enemies.Concat(TestFights.Foe().Enemies), cannotFlee: false));
+		CombatLineup lineup = CombatLineup.For(party, TestFights.NoInventory(), World.Fantasy, new EncounterValues("pair", TestFights.Foe().Enemies.Concat(TestFights.Foe().Enemies), cannotFlee: false));
 
 		CombatantNames names = CombatantNames.Of(lineup, key => texts[key]);
 

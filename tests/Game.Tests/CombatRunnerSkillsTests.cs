@@ -55,7 +55,7 @@ public class CombatRunnerSkillsTests
 			skills: TestRoster.NoSkills);
 
 	private static CombatRunner Start(ScriptedCombatRandom random, CombatantSetup[] party, params CombatantSetup[] enemies) =>
-		CombatRunner.Start(party, enemies, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
+		CombatRunner.Start(party, enemies, TestFights.NoItems, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
 
 	private static SkillOrder Use(int member, SkillValues skill, CombatantId? target) => new(P(member), skill.Id, target);
 

@@ -34,7 +34,7 @@ public class CombatAftermathTests
 	}
 
 	private static CombatRunner Start(CombatLineup lineup, ScriptedCombatRandom random) =>
-		CombatRunner.Start(lineup.Party, lineup.Enemies, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
+		CombatRunner.Start(lineup.Party, lineup.Enemies, lineup.Items, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
 
 	/// <summary>
 	/// A win where abe goes down: the foe hits abe for 25 first, then the hero hits the foe
@@ -42,7 +42,7 @@ public class CombatAftermathTests
 	/// </summary>
 	private static (CombatLineup Lineup, CombatRunner Runner) AWinWhereAbeGoesDown(PartyState party)
 	{
-		CombatLineup lineup = CombatLineup.For(party, World.Fantasy, Foe());
+		CombatLineup lineup = CombatLineup.For(party, TestFights.NoInventory(), World.Fantasy, Foe());
 		var random = new ScriptedCombatRandom();
 		random.Index(0, among: 2); // hero before abe, who tie on agility
 		random.Index(1, among: 2); // the foe picks abe
@@ -91,7 +91,7 @@ public class CombatAftermathTests
 	/// <summary>A loss: the hero, alone, takes <paramref name="damage"/> from the foe and goes down.</summary>
 	private static (CombatLineup Lineup, CombatRunner Runner) ALoss(PartyState party, World world, int damage)
 	{
-		CombatLineup lineup = CombatLineup.For(party, world, Foe(attackDamage: damage));
+		CombatLineup lineup = CombatLineup.For(party, TestFights.NoInventory(), world, Foe(attackDamage: damage));
 		var random = new ScriptedCombatRandom();
 		random.Index(0, among: 1); // the foe picks the hero
 		random.Hit();
@@ -108,7 +108,7 @@ public class CombatAftermathTests
 	/// <summary>A win where nobody goes down: the foe's hit for 5 is answered as taken, and the hero ends it.</summary>
 	private static (CombatLineup Lineup, CombatRunner Runner) AWinWhereTheHeroTakesFive(PartyState party)
 	{
-		CombatLineup lineup = CombatLineup.For(party, World.Fantasy, Foe(attackDamage: 5));
+		CombatLineup lineup = CombatLineup.For(party, TestFights.NoInventory(), World.Fantasy, Foe(attackDamage: 5));
 		var random = new ScriptedCombatRandom();
 		random.Index(0, among: 1);
 		random.Hit();
@@ -289,7 +289,7 @@ public class CombatAftermathTests
 	/// <summary>A win with both standing: the foe's hit on abe is answered as 5, and the hero ends it.</summary>
 	private static (CombatLineup Lineup, CombatRunner Runner) AWinWhereTheHeroTakesFiveWithAbe(PartyState party)
 	{
-		CombatLineup lineup = CombatLineup.For(party, World.Fantasy, Foe());
+		CombatLineup lineup = CombatLineup.For(party, TestFights.NoInventory(), World.Fantasy, Foe());
 		var random = new ScriptedCombatRandom();
 		random.Index(0, among: 2);
 		random.Index(1, among: 2);
@@ -310,7 +310,7 @@ public class CombatAftermathTests
 	[Fact]
 	public void Of_RefusesAFightThatIsNotOver()
 	{
-		CombatLineup lineup = CombatLineup.For(Party(), World.Fantasy, Foe());
+		CombatLineup lineup = CombatLineup.For(Party(), TestFights.NoInventory(), World.Fantasy, Foe());
 		CombatRunner runner = Start(lineup, new ScriptedCombatRandom());
 
 		Assert.Throws<InvalidOperationException>(() => CombatAftermath.Of(lineup, runner));
@@ -321,11 +321,112 @@ public class CombatAftermathTests
 	{
 		(CombatLineup _, CombatRunner runner) = AWinWhereAbeGoesDown(HeroAndAbe());
 
-		CombatLineup ofOne = CombatLineup.For(Party(), World.Fantasy, Foe());
-		CombatLineup otherEnemies = CombatLineup.For(HeroAndAbe(), World.Fantasy, new EncounterValues("other", new[] { new EnemyValues("weak", "enemy.weak", TestTuning.Stats(healthPoints: 4), 1, attackWeight: 0, skills: TestFights.NoSkills) }, cannotFlee: false));
+		CombatLineup ofOne = CombatLineup.For(Party(), TestFights.NoInventory(), World.Fantasy, Foe());
+		CombatLineup otherEnemies = CombatLineup.For(HeroAndAbe(), TestFights.NoInventory(), World.Fantasy, new EncounterValues("other", new[] { new EnemyValues("weak", "enemy.weak", TestTuning.Stats(healthPoints: 4), 1, attackWeight: 0, skills: TestFights.NoSkills) }, cannotFlee: false));
 
 		Assert.Throws<ArgumentException>(() => CombatAftermath.Of(ofOne, runner));
 		Assert.Throws<ArgumentException>(() => CombatAftermath.Of(otherEnemies, runner));
+	}
+
+	// --- Items ---
+
+	/// <summary>
+	/// A win in the Fantasy world for the hero alone, who throws a bomb at a foe with 4
+	/// health points after the foe's hit of 1.
+	/// </summary>
+	private static (CombatLineup Lineup, CombatRunner Runner) AWinWithABomb(InventoryState inventory)
+	{
+		CombatLineup lineup = CombatLineup.For(Party(), inventory, World.Fantasy, Foe(attackDamage: 1));
+		var random = new ScriptedCombatRandom();
+		random.Index(0, among: 1); // the foe picks the hero
+		random.Hit();
+		random.Hit(); // the bomb
+
+		CombatRunner runner = Start(lineup, random);
+		runner.SubmitOrders(new CombatOrder[] { new ItemOrder(CombatantId.Party(0), "bomb", null) });
+		runner.AnswerEnemyAttack(runner.PendingAttack.Result.Damage);
+
+		Assert.Equal(CombatResult.Won, runner.Result);
+		random.RequireUsedUp();
+		return (lineup, runner);
+	}
+
+	[Fact]
+	public void TheItemsSpent_AreTheRunners()
+	{
+		InventoryState inventory = TestFights.Inventory(TestFights.In(World.Fantasy, ("potion", 1), ("bomb", 2)));
+		(CombatLineup lineup, CombatRunner runner) = AWinWithABomb(inventory);
+
+		CombatAftermath aftermath = CombatAftermath.Of(lineup, runner);
+
+		Assert.Equal(new[] { new ItemCount("bomb", 1) }, aftermath.ItemsSpent);
+	}
+
+	[Fact]
+	public void ApplyTo_TakesTheItemsSpent_OutOfTheWorldOfTheFight_Only()
+	{
+		InventoryState inventory = TestFights.Inventory(
+			TestFights.In(World.Fantasy, ("potion", 1), ("bomb", 2)),
+			TestFights.In(World.Nightmare, ("bomb", 5)));
+		(CombatLineup lineup, CombatRunner runner) = AWinWithABomb(inventory);
+
+		CombatAftermath.Of(lineup, runner).ApplyTo(inventory);
+
+		Assert.Equal(1, inventory.CountOf(World.Fantasy, "bomb"));
+		Assert.Equal(1, inventory.CountOf(World.Fantasy, "potion"));
+		Assert.Equal(5, inventory.CountOf(World.Nightmare, "bomb"));
+	}
+
+	[Fact]
+	public void ApplyTo_TakesTheItemsSpentOut_AfterAFlightToo()
+	{
+		InventoryState inventory = TestFights.Inventory(TestFights.In(World.Fantasy, ("potion", 2)));
+		CombatLineup lineup = CombatLineup.For(Party(), inventory, World.Fantasy, Foe(healthPoints: 100, attackDamage: 1));
+		var random = new ScriptedCombatRandom();
+		random.Index(0, among: 1); // the foe picks the hero
+		random.Hit();
+		random.Percent(0); // the second round's flee
+
+		CombatRunner runner = Start(lineup, random);
+		runner.SubmitOrders(new CombatOrder[] { new ItemOrder(CombatantId.Party(0), "potion", CombatantId.Party(0)) });
+		runner.AnswerEnemyAttack(runner.PendingAttack.Result.Damage);
+		runner.SubmitOrders(new CombatOrder[] { new FleeOrder(CombatantId.Party(0)) });
+		Assert.Equal(CombatResult.Fled, runner.Result);
+		random.RequireUsedUp();
+
+		CombatAftermath.Of(lineup, runner).ApplyTo(inventory);
+
+		Assert.Equal(1, inventory.CountOf(World.Fantasy, "potion"));
+	}
+
+	[Fact]
+	public void ApplyTo_StopsAtNone_WhenTheInventoryLostItemsDuringTheFight()
+	{
+		InventoryState inventory = TestFights.Inventory(TestFights.In(World.Fantasy, ("bomb", 1)));
+		(CombatLineup lineup, CombatRunner runner) = AWinWithABomb(inventory);
+		CombatAftermath aftermath = CombatAftermath.Of(lineup, runner);
+
+		// The debug overlay took the bomb away while the fight was on.
+		inventory.Spend(World.Fantasy, "bomb", 1);
+		aftermath.ApplyTo(inventory);
+
+		Assert.Equal(0, inventory.CountOf(World.Fantasy, "bomb"));
+	}
+
+	[Fact]
+	public void Of_RefusesARunnerCarryingOtherItems()
+	{
+		InventoryState inventory = TestFights.Inventory(TestFights.In(World.Fantasy, ("potion", 1)));
+		CombatLineup lineup = CombatLineup.For(Party(), inventory, World.Fantasy, Foe());
+		var random = new ScriptedCombatRandom();
+		random.Index(0, among: 1);
+		random.Hit();
+
+		CombatRunner runner = CombatRunner.Start(lineup.Party, lineup.Enemies, TestFights.NoItems, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
+		runner.SubmitOrders(new CombatOrder[] { new AttackOrder(CombatantId.Party(0), CombatantId.Enemy(0)) });
+		runner.AnswerEnemyAttack(runner.PendingAttack.Result.Damage);
+
+		Assert.Throws<ArgumentException>(() => CombatAftermath.Of(lineup, runner));
 	}
 
 	[Fact]
@@ -335,7 +436,8 @@ public class CombatAftermathTests
 
 		Assert.Throws<ArgumentNullException>(() => CombatAftermath.Of(null, runner));
 		Assert.Throws<ArgumentNullException>(() => CombatAftermath.Of(lineup, null));
-		Assert.Throws<ArgumentNullException>(() => CombatAftermath.Of(lineup, runner).ApplyTo(null));
+		Assert.Throws<ArgumentNullException>(() => CombatAftermath.Of(lineup, runner).ApplyTo((InventoryState)null));
+		Assert.Throws<ArgumentNullException>(() => CombatAftermath.Of(lineup, runner).ApplyTo((PartyState)null));
 		Assert.Throws<ArgumentNullException>(() => CombatAftermath.Of(lineup, runner).PreviewAward(null));
 	}
 }

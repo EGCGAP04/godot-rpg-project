@@ -137,12 +137,13 @@ public partial class CombatScreen : CanvasLayer
 
 		_party = Party.Instance.State;
 		World world = GameState.Instance.CurrentWorld;
-		_lineup = CombatLineup.For(_party, world, Encounter.ToValues());
+		_lineup = CombatLineup.For(_party, Inventory.Instance.State, world, Encounter.ToValues());
 
 		var random = new SeededCombatRandom();
 		_runner = CombatRunner.Start(
 			_lineup.Party,
 			_lineup.Enemies,
+			_lineup.Items,
 			canFlee: !_lineup.Encounter.CannotFlee,
 			new StatFormulas(GD.Load<StatTuning>(Party.TuningPath).ToValues()),
 			GD.Load<CombatTuning>(TuningPath).ToValues(),

@@ -95,6 +95,14 @@ msgstr "The party tries to flee, but cannot get away."
 msgid "ui.combat.log.skill"
 msgstr "{user} uses {skill}."
 
+#. {user} is a combatant's name; {item}, an item's name (item.*).
+msgid "ui.combat.log.item"
+msgstr "{user} uses {item}."
+
+#. An item whose target was down before the turn. {target} is a combatant's name; {item}, an item's name (item.*).
+msgid "ui.combat.log.item_unused"
+msgstr "{target} is knocked out: {item} goes unused."
+
 #. {target} is a combatant's name; {health}, a number.
 msgid "ui.combat.log.healed"
 msgstr "{target} recovers {health} HP."

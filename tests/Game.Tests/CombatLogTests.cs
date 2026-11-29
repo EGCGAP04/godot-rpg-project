@@ -23,7 +23,10 @@ public class CombatLogTests
 		[CombatLog.UsesSkill] = "{user} uses {skill}",
 		[CombatLog.Heals] = "{target} +{health} HP",
 		[CombatLog.Drains] = "{user} drains {health}",
+		[CombatLog.UsesItem] = "{user} uses {item}",
+		[CombatLog.UnusedItem] = "{target} is out: no {item}",
 		["skill.spark"] = "Spark",
+		["item.potion"] = "Potion",
 		[CombatantNames.NameWithLetter] = "{name}{letter}",
 		["speaker.hero"] = "Hero",
 		["enemy.weak"] = "Weak"
@@ -139,7 +142,7 @@ public class CombatLogTests
 		random.Hit();
 		random.Hit();
 
-		CombatRunner runner = CombatRunner.Start(lineup.Party, lineup.Enemies, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
+		CombatRunner runner = CombatRunner.Start(lineup.Party, lineup.Enemies, lineup.Items, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
 		runner.SubmitOrders(new CombatOrder[] { new AttackOrder(CombatantId.Party(0), CombatantId.Enemy(0)), new AttackOrder(CombatantId.Party(1), CombatantId.Enemy(0)) });
 		runner.AnswerEnemyAttack(runner.PendingAttack.Result.Damage);
 		return runner;
@@ -182,6 +185,18 @@ public class CombatLogTests
 	{
 		Assert.Equal("Hero uses Spark", Line(new SkillUsed(CombatantId.Party(0), "spark", ManaAfter: 7)));
 		Assert.Equal("WeakB uses Spark", Line(new SkillUsed(CombatantId.Enemy(1), "spark", ManaAfter: 0)));
+	}
+
+	[Fact]
+	public void AnItem_SaysWhoUsedItAndItsName()
+	{
+		Assert.Equal("Hero uses Potion", Line(new ItemUsed(CombatantId.Party(0), "potion", Left: 2)));
+	}
+
+	[Fact]
+	public void AnItemNotUsed_SaysWhoseFallItWasAndWhichItem()
+	{
+		Assert.Equal("WeakB is out: no Potion", Line(new ItemUnused(CombatantId.Party(0), "potion", CombatantId.Enemy(1))));
 	}
 
 	[Fact]

@@ -69,12 +69,12 @@ public class OrderEntryTests
 	{
 		PartyState party = TestRoster.Party("abe");
 		party.Recruit("abe");
-		CombatLineup lineup = CombatLineup.For(party, World.Fantasy, TestFights.Foe());
+		CombatLineup lineup = CombatLineup.For(party, TestFights.NoInventory(), World.Fantasy, TestFights.Foe());
 		var random = new ScriptedCombatRandom();
 		random.Index(0, among: 2); // the tie between the members
 		random.Index(1, among: 2); // the foe, first, picks abe
 		random.Hit();
-		CombatRunner runner = CombatRunner.Start(lineup.Party, lineup.Enemies, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
+		CombatRunner runner = CombatRunner.Start(lineup.Party, lineup.Enemies, lineup.Items, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
 		var entry = new OrderEntry(runner.MembersToOrder, runner.Enemies.Where(enemy => !enemy.IsDown).Select(enemy => enemy.Id), runner.MembersToOrder.Where(runner.CanMeditate), runner.CanFlee);
 
 		entry.Choose(CombatCommand.Attack);
@@ -184,12 +184,12 @@ public class OrderEntryTests
 		party.Recruit("abe");
 		party.Recruit("bea");
 		party.SetManaPoints("bea", World.Fantasy, 0);
-		CombatLineup lineup = CombatLineup.For(party, World.Fantasy, TestFights.Pursuer());
+		CombatLineup lineup = CombatLineup.For(party, TestFights.NoInventory(), World.Fantasy, TestFights.Pursuer());
 		var random = new ScriptedCombatRandom();
 		random.Index(0, among: 3).Index(0, among: 2); // the ties between the members
 		random.Index(0, among: 3); // the pursuer, first, picks the hero
 		random.Hit();
-		CombatRunner runner = CombatRunner.Start(lineup.Party, lineup.Enemies, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
+		CombatRunner runner = CombatRunner.Start(lineup.Party, lineup.Enemies, lineup.Items, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
 		var entry = new OrderEntry(runner.MembersToOrder, runner.Enemies.Where(enemy => !enemy.IsDown).Select(enemy => enemy.Id), runner.MembersToOrder.Where(runner.CanMeditate), runner.CanFlee);
 
 		entry.Choose(CombatCommand.Defend);

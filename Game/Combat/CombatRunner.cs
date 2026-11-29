@@ -100,6 +100,11 @@ public sealed record PendingEnemyAttack(CombatantId Attacker, CombatantId Target
 /// member.
 /// </item>
 /// <item>
+/// On a member's item, nothing of its own: an item whose target went down is not used, and
+/// does not move. Then the pipeline's own, for each damage effect on each target, as a
+/// skill's.
+/// </item>
+/// <item>
 /// In a round the party flees, one roll for the escape, after the turn order's and before
 /// any turn. It is the only roll an order other than an attack makes.
 /// </item>
@@ -154,6 +159,17 @@ public sealed record PendingEnemyAttack(CombatantId Attacker, CombatantId Target
 /// time steals nothing. Its heals apply without stopping.
 /// </para>
 /// <para>
+/// <b>A member who uses an item spends it on their turn</b> (<see cref="ItemUsed"/>), from
+/// what the fight carries (<see cref="Items"/>): the inventory of its world, given to
+/// <see cref="Start"/>. The orders of a round cannot ask for more of an item than there
+/// are, so two members cannot both be given the last one. Its effects apply as a skill's,
+/// its damage going through the pipeline as <see cref="ActionKind.Skill"/>. <b>An item
+/// whose target went down before the turn is not used</b> (<see cref="ItemUnused"/>): it is
+/// not spent, and it does not move to anyone else, as a skill would. One aimed at every
+/// enemy has no target to lose. What the fight spent is in <see cref="ItemsSpent"/>, for
+/// the inventory to take out once it is over. Enemies use no items.
+/// </para>
+/// <para>
 /// <b>Fleeing is the party's,</b> a <see cref="FleeOrder"/> that is the round's only
 /// order, and only in a fight that can be fled (<see cref="CanFlee"/>). The round starts
 /// as any other, and before any turn one roll is made against
@@ -175,6 +191,12 @@ public sealed class CombatRunner
 	private readonly ICombatRandom _random;
 	private readonly List<CombatEvent> _events = new();
 
+	// The items the fight carries, in the order given, with how many it started with and
+	// how many are left.
+	private readonly IReadOnlyList<ItemValues> _carried;
+	private readonly Dictionary<string, int> _startingCounts;
+	private readonly Dictionary<string, int> _left;
+
 	// The round being worked out: its orders, who acts when, and whose turn it is.
 	private Dictionary<CombatantId, CombatOrder> _orders = new();
 	private IReadOnlyList<Combatant> _turns = Array.Empty<Combatant>();
@@ -185,10 +207,13 @@ public sealed class CombatRunner
 	private Casting _casting;
 	private EffectValues _pendingEffect;
 
-	private CombatRunner(List<Combatant> party, List<Combatant> enemies, bool canFlee, DamagePipeline pipeline, StatFormulas formulas, CombatTuningValues tuning, ICombatRandom random)
+	private CombatRunner(List<Combatant> party, List<Combatant> enemies, IReadOnlyList<CarriedItem> items, bool canFlee, DamagePipeline pipeline, StatFormulas formulas, CombatTuningValues tuning, ICombatRandom random)
 	{
 		_party = party;
 		_enemies = enemies;
+		_carried = items.Select(carried => carried.Item).ToArray();
+		_startingCounts = items.ToDictionary(carried => carried.Item.Id, carried => carried.Count);
+		_left = new Dictionary<string, int>(_startingCounts);
 		CanFlee = canFlee;
 		_pipeline = pipeline;
 		_amounts = new EffectAmounts(tuning);
@@ -221,6 +246,19 @@ public sealed class CombatRunner
 	/// </summary>
 	public IReadOnlyList<CombatantId> MembersToOrder =>
 		Step == CombatStep.AwaitingOrders ? Standing(_party).Select(member => member.Id).ToArray() : NoOne;
+
+	/// <summary>
+	/// The items the fight carries, in the order given, with how many are left of each. One
+	/// used up stays, at 0.
+	/// </summary>
+	public IReadOnlyList<CarriedItem> Items => _carried.Select(item => new CarriedItem(item, _left[item.Id])).ToArray();
+
+	/// <summary>How many of each item the fight spent, in the order given, for those it spent any of.</summary>
+	public IReadOnlyList<ItemCount> ItemsSpent =>
+		_carried
+			.Where(item => _left[item.Id] < _startingCounts[item.Id])
+			.Select(item => new ItemCount(item.Id, _startingCounts[item.Id] - _left[item.Id]))
+			.ToArray();
 
 	/// <summary>The enemy attack waiting for its answer. Null unless <see cref="Step"/> is <see cref="CombatStep.EnemyAttackPending"/>.</summary>
 	public PendingEnemyAttack PendingAttack { get; private set; }
@@ -276,6 +314,11 @@ public sealed class CombatRunner
 	/// least one enemy, and each side has someone standing. How many enemies fit is not
 	/// decided here.
 	/// </remarks>
+	/// <param name="items">
+	/// The items the party carries into the fight, each once and with 1 or more: the
+	/// inventory of the fight's world. Asked of every caller, never defaulted, like
+	/// <paramref name="canFlee"/>.
+	/// </param>
 	/// <param name="canFlee">
 	/// Whether the party may flee. Asked of every caller, never defaulted, so a group that
 	/// cannot be fled from cannot be fled from by a caller's omission.
@@ -283,6 +326,7 @@ public sealed class CombatRunner
 	public static CombatRunner Start(
 		IReadOnlyList<CombatantSetup> party,
 		IReadOnlyList<CombatantSetup> enemies,
+		IReadOnlyList<CarriedItem> items,
 		bool canFlee,
 		StatFormulas formulas,
 		CombatTuningValues tuning,
@@ -290,6 +334,7 @@ public sealed class CombatRunner
 	{
 		ArgumentNullException.ThrowIfNull(party);
 		ArgumentNullException.ThrowIfNull(enemies);
+		ArgumentNullException.ThrowIfNull(items);
 		ArgumentNullException.ThrowIfNull(random);
 
 		var pipeline = new DamagePipeline(formulas, tuning);
@@ -309,7 +354,26 @@ public sealed class CombatRunner
 		if (foes.All(foe => foe.IsDown))
 			throw new ArgumentException("No enemy is standing.", nameof(enemies));
 
-		return new CombatRunner(members, foes, canFlee, pipeline, formulas, tuning, random);
+		CheckItems(items);
+
+		return new CombatRunner(members, foes, items.ToArray(), canFlee, pipeline, formulas, tuning, random);
+	}
+
+	private static void CheckItems(IReadOnlyList<CarriedItem> items)
+	{
+		var ids = new HashSet<string>();
+
+		foreach (CarriedItem carried in items)
+		{
+			if (carried?.Item == null)
+				throw new ArgumentException("An item the fight carries is missing.", nameof(items));
+
+			if (!ids.Add(carried.Item.Id))
+				throw new ArgumentException($"The fight carries the item '{carried.Item.Id}' twice.", nameof(items));
+
+			if (carried.Count < 1)
+				throw new ArgumentException($"The fight carries {carried.Count} of '{carried.Item.Id}'; an item it carries comes 1 or more times.", nameof(items));
+		}
 	}
 
 	/// <summary>
@@ -322,7 +386,8 @@ public sealed class CombatRunner
 	/// a member, two for the same member, a kind of order the fight does not know, an
 	/// attack whose target is not an enemy or is already down, a meditation for a member
 	/// who cannot meditate, a skill the member does not have or has not the mana for, or
-	/// aimed at a target that is not of its kind or is down, and a flee that does not come
+	/// aimed at a target that is not of its kind or is down, an item the fight does not
+	/// carry or aimed the same wrong way, more of an item than there are, and a flee that does not come
 	/// alone or in a fight that cannot be fled. A flee is the one order that leaves the other members without one.
 	/// </remarks>
 	public void SubmitOrders(IEnumerable<CombatOrder> orders)
@@ -455,6 +520,10 @@ public sealed class CombatRunner
 					CheckSkill(skillOrder, nameof(orders));
 					break;
 
+				case ItemOrder itemOrder:
+					CheckItem(itemOrder, nameof(orders));
+					break;
+
 				case FleeOrder when !CanFlee:
 					throw new ArgumentException($"{order.Actor} is ordered to flee a fight that cannot be fled.", nameof(orders));
 
@@ -481,6 +550,12 @@ public sealed class CombatRunner
 		{
 			if (!checkedOrders.ContainsKey(member.Id))
 				throw new ArgumentException($"{member.Id} was given no order.", nameof(orders));
+		}
+
+		foreach (IGrouping<string, ItemOrder> asked in checkedOrders.Values.OfType<ItemOrder>().GroupBy(order => order.ItemId))
+		{
+			if (asked.Count() > _left[asked.Key])
+				throw new ArgumentException($"The orders use '{asked.Key}' {asked.Count()} times, and there are {_left[asked.Key]}.", nameof(orders));
 		}
 
 		return checkedOrders;
@@ -530,7 +605,7 @@ public sealed class CombatRunner
 
 		Combatant victim = PickStanding(_party);
 		AttackResult worked = _pipeline.Resolve(actor.Stats, victim.Stats, actor.Stats.AttackDamage, ActionKind.Attack, _random, defending: Defends(victim));
-		Await(actor, victim, worked, skill: null, effect: null);
+		Await(actor, victim, worked, skillId: null, effect: null);
 	}
 
 	/// <summary>
@@ -569,9 +644,9 @@ public sealed class CombatRunner
 
 	/// <summary>Stops the turn on an enemy's hit, for the driver to answer with the damage taken.</summary>
 	/// <param name="effect">The skill's effect that hit, whose life steal waits for the answer; null for an attack.</param>
-	private void Await(Combatant actor, Combatant victim, AttackResult worked, SkillValues skill, EffectValues effect)
+	private void Await(Combatant actor, Combatant victim, AttackResult worked, string skillId, EffectValues effect)
 	{
-		PendingAttack = new PendingEnemyAttack(actor.Id, victim.Id, worked, skill?.Id);
+		PendingAttack = new PendingEnemyAttack(actor.Id, victim.Id, worked, skillId);
 		_pendingEffect = effect;
 		Step = CombatStep.EnemyAttackPending;
 	}
@@ -602,6 +677,10 @@ public sealed class CombatRunner
 			case SkillOrder order:
 				UseSkill(actor, actor.SkillNamed(order.SkillId), order.Target);
 				break;
+
+			case ItemOrder order:
+				UseItem(actor, order);
+				break;
 		}
 	}
 
@@ -629,12 +708,30 @@ public sealed class CombatRunner
 		if (actor.ManaPoints < skill.ManaCost)
 			throw new ArgumentException($"{order.Actor} is ordered to use '{skill.Id}', which costs {skill.ManaCost}, with {actor.ManaPoints} mana.", parameter);
 
+		CheckTarget(order.Actor, skill.Id, skill.Target, order.Target, parameter);
+	}
+
+	/// <summary>
+	/// Refuses an item order the member could not carry out, before anything changes or is
+	/// rolled. Whether the round asks for more than there are is checked over all its orders.
+	/// </summary>
+	private void CheckItem(ItemOrder order, string parameter)
+	{
+		ItemValues item = ItemNamed(order.ItemId)
+			?? throw new ArgumentException($"{order.Actor} is ordered to use '{order.ItemId}', an item the fight does not carry.", parameter);
+
+		CheckTarget(order.Actor, item.Id, item.Target, order.Target, parameter);
+	}
+
+	/// <summary>Refuses a skill's or an item's target that is not of its kind, or is down.</summary>
+	private void CheckTarget(CombatantId actor, string used, SkillTarget aim, CombatantId? ordered, string parameter)
+	{
 		CombatSide side;
 
-		switch (skill.Target)
+		switch (aim)
 		{
-			case SkillTarget.AllFoes when order.Target != null:
-				throw new ArgumentException($"{order.Actor} is ordered to use '{skill.Id}' on {order.Target}, and it goes to every enemy standing.", parameter);
+			case SkillTarget.AllFoes when ordered != null:
+				throw new ArgumentException($"{actor} is ordered to use '{used}' on {ordered}, and it goes to every enemy standing.", parameter);
 
 			case SkillTarget.AllFoes:
 				return;
@@ -648,17 +745,20 @@ public sealed class CombatRunner
 				break;
 
 			default:
-				throw new InvalidOperationException($"The skill '{skill.Id}' has the target {skill.Target}, which SkillValues refuses.");
+				throw new InvalidOperationException($"'{used}' has the target {aim}, which its values refuse.");
 		}
 
 		string kind = side == CombatSide.Enemy ? "an enemy" : "a party member";
 
-		if (order.Target is not CombatantId target || target.Side != side || !Exists(target))
-			throw new ArgumentException($"{order.Actor} is ordered to use '{skill.Id}' on {order.Target?.ToString() ?? "nobody"}, who is not {kind} in this fight.", parameter);
+		if (ordered is not CombatantId target || target.Side != side || !Exists(target))
+			throw new ArgumentException($"{actor} is ordered to use '{used}' on {ordered?.ToString() ?? "nobody"}, who is not {kind} in this fight.", parameter);
 
 		if (Find(target).IsDown)
-			throw new ArgumentException($"{order.Actor} is ordered to use '{skill.Id}' on {target}, who is already down.", parameter);
+			throw new ArgumentException($"{actor} is ordered to use '{used}' on {target}, who is already down.", parameter);
 	}
+
+	/// <summary>The item of this id the fight carries, or null.</summary>
+	private ItemValues ItemNamed(string id) => _carried.FirstOrDefault(item => item.Id == id);
 
 	/// <summary>A skill, on its user's turn: its cost, then each of its effects on each target, in order.</summary>
 	/// <param name="ordered">The target a member's order named, or null: an enemy's, or one aimed at every foe.</param>
@@ -667,12 +767,34 @@ public sealed class CombatRunner
 		actor.SpendMana(skill.ManaCost);
 		_events.Add(new SkillUsed(actor.Id, skill.Id, actor.ManaPoints));
 
-		_casting = new Casting(actor, skill, TargetsOf(actor, skill, ordered));
+		_casting = new Casting(actor, skill.Id, skill.Effects, TargetsOf(actor, skill.Id, skill.Target, ordered));
 		Cast();
 	}
 
 	/// <summary>
-	/// Applies the effects of the skill under way, target by target and effect by effect,
+	/// A member's item, on their turn: not used if its target went down, and otherwise spent,
+	/// then each of its effects on each target, in order, as a skill's.
+	/// </summary>
+	private void UseItem(Combatant actor, ItemOrder order)
+	{
+		ItemValues item = ItemNamed(order.ItemId);
+
+		if (order.Target is CombatantId target && Find(target).IsDown)
+		{
+			_events.Add(new ItemUnused(actor.Id, item.Id, target));
+			return;
+		}
+
+		_left[item.Id]--;
+		_events.Add(new ItemUsed(actor.Id, item.Id, _left[item.Id]));
+
+		// Only members use items, and a member's hits never stop the turn: SkillId stays null.
+		_casting = new Casting(actor, skillId: null, item.Effects, TargetsOf(actor, item.Id, item.Target, order.Target));
+		Cast();
+	}
+
+	/// <summary>
+	/// Applies the effects of the skill or item under way, target by target and effect by effect,
 	/// from where it stopped, until it is done, the fight ends, or an enemy's hit on a member
 	/// stops it to be answered.
 	/// </summary>
@@ -685,14 +807,14 @@ public sealed class CombatRunner
 			Combatant target = casting.Targets[casting.Target];
 
 			// A target that went down takes none of the effects left; the next one does.
-			if (casting.Effect == casting.Skill.Effects.Count || target.IsDown)
+			if (casting.Effect == casting.Effects.Count || target.IsDown)
 			{
 				casting.Target++;
 				casting.Effect = 0;
 				continue;
 			}
 
-			EffectValues effect = casting.Skill.Effects[casting.Effect];
+			EffectValues effect = casting.Effects[casting.Effect];
 			casting.Effect++;
 
 			if (casting.User.Id.Side == CombatSide.Enemy && effect.IsDamage)
@@ -701,7 +823,7 @@ public sealed class CombatRunner
 				double baseDamage = _amounts.BaseDamage(effect, attacking, casting.User.Level);
 				AttackResult worked = _pipeline.Resolve(attacking, target.Stats, baseDamage, ActionKind.Skill, _random, defending: Defends(target));
 
-				Await(casting.User, target, worked, casting.Skill, effect);
+				Await(casting.User, target, worked, casting.SkillId, effect);
 				return;
 			}
 
@@ -714,19 +836,23 @@ public sealed class CombatRunner
 		_casting = null;
 	}
 
-	/// <summary>Where a skill under way stands: whose, on whom, and the next target and effect.</summary>
+	/// <summary>Where a skill or an item under way stands: whose, its effects, on whom, and the next target and effect.</summary>
 	private sealed class Casting
 	{
-		public Casting(Combatant user, SkillValues skill, IReadOnlyList<Combatant> targets)
+		public Casting(Combatant user, string skillId, IReadOnlyList<EffectValues> effects, IReadOnlyList<Combatant> targets)
 		{
 			User = user;
-			Skill = skill;
+			SkillId = skillId;
+			Effects = effects;
 			Targets = targets;
 		}
 
 		public Combatant User { get; }
 
-		public SkillValues Skill { get; }
+		/// <summary>The skill's id, for an enemy's hit to name; null for an item.</summary>
+		public string SkillId { get; }
+
+		public IReadOnlyList<EffectValues> Effects { get; }
 
 		public IReadOnlyList<Combatant> Targets { get; }
 
@@ -736,20 +862,21 @@ public sealed class CombatRunner
 	}
 
 	/// <summary>
-	/// Whom a skill reaches when its turn comes: the ordered target standing, or the one it
-	/// moves to; or every combatant standing on the other side, in its order, as they stand
-	/// now. Picking another enemy is the only roll.
+	/// Whom a skill or an item reaches when its turn comes: the ordered target standing, or
+	/// the one a skill moves to; or every combatant standing on the other side, in its order,
+	/// as they stand now. Picking another enemy is the only roll. An item never gets here with
+	/// its target down.
 	/// </summary>
-	private IReadOnlyList<Combatant> TargetsOf(Combatant actor, SkillValues skill, CombatantId? ordered)
+	private IReadOnlyList<Combatant> TargetsOf(Combatant actor, string used, SkillTarget aim, CombatantId? ordered)
 	{
 		Combatant chosen = ordered is CombatantId id ? Find(id) : null;
 
-		return skill.Target switch
+		return aim switch
 		{
 			SkillTarget.OneFoe => new[] { chosen is { IsDown: false } ? chosen : PickStanding(OtherSide(actor)) },
 			SkillTarget.OneAlly => new[] { chosen is { IsDown: false } ? chosen : MostHurt(OwnSide(actor)) },
 			SkillTarget.AllFoes => Standing(OtherSide(actor)),
-			_ => throw new InvalidOperationException($"The skill '{skill.Id}' has the target {skill.Target}, which SkillValues refuses.")
+			_ => throw new InvalidOperationException($"'{used}' has the target {aim}, which its values refuse.")
 		};
 	}
 

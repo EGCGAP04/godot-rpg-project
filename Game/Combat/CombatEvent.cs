@@ -54,7 +54,20 @@ public sealed record AttackResolved(CombatantId Attacker, CombatantId Target, At
 /// <param name="ManaAfter">The mana the user has now. Whoever shows the fight copies it.</param>
 public sealed record SkillUsed(CombatantId User, string SkillId, int ManaAfter) : CombatEvent;
 
-/// <summary>A heal reached its target.</summary>
+/// <summary>
+/// A member used an item and spent it, on their turn. What it did follows, as a skill's
+/// does: an <see cref="AttackResolved"/> for each hit, a <see cref="Healed"/> for each heal.
+/// </summary>
+/// <param name="Left">How many of the item the fight still carries.</param>
+public sealed record ItemUsed(CombatantId User, string ItemId, int Left) : CombatEvent;
+
+/// <summary>
+/// A member's item was not used, on their turn, because its target went down before it: the
+/// item is not spent, and goes back to the fight's.
+/// </summary>
+public sealed record ItemUnused(CombatantId User, string ItemId, CombatantId Target) : CombatEvent;
+
+/// <summary>A heal reached its target, from a skill or an item.</summary>
 /// <param name="Amount">The health the target got back: 0 for a target already at their most.</param>
 /// <param name="HealthAfter">The target's health now. Whoever shows the fight copies it.</param>
 public sealed record Healed(CombatantId User, CombatantId Target, int Amount, int HealthAfter) : CombatEvent;

@@ -10,6 +10,30 @@ internal static class TestFights
 	/// <summary>What an enemy that only attacks carries: no skills, which its attack weight of 0 goes with.</summary>
 	public static readonly EnemySkillValues[] NoSkills = Array.Empty<EnemySkillValues>();
 
+	/// <summary>What a fight with no items carries.</summary>
+	public static readonly CarriedItem[] NoItems = Array.Empty<CarriedItem>();
+
+	/// <summary>An item that heals an ally for 15.</summary>
+	public static readonly ItemValues Potion = new("potion", "item.potion", SkillTarget.OneAlly, new[] { new EffectValues(EffectKind.FixedHealth, 15, perLevelPercent: 0, drainPercent: 0) });
+
+	/// <summary>An item that hits every enemy for 10, and heals nobody.</summary>
+	public static readonly ItemValues Bomb = new("bomb", "item.bomb", SkillTarget.AllFoes, new[] { new EffectValues(EffectKind.FixedDamage, 10, perLevelPercent: 0, drainPercent: 0) });
+
+	/// <summary>An item that hits one enemy for 10 and steals half of it, so it heals its user.</summary>
+	public static readonly ItemValues Leech = new("leech", "item.leech", SkillTarget.OneFoe, new[] { new EffectValues(EffectKind.FixedDamage, 10, perLevelPercent: 0, drainPercent: 50) });
+
+	/// <summary>An inventory over a catalogue of <see cref="Potion"/>, <see cref="Bomb"/> and <see cref="Leech"/>, in that order.</summary>
+	public static InventoryState Inventory(params WorldInventory[] worlds) =>
+		new(new ItemCatalogueValues(new[] { Potion, Bomb, Leech }), new InventorySnapshot(worlds));
+
+	/// <summary>One world of an inventory's snapshot.</summary>
+	public static WorldInventory In(World world, params (string Id, int Count)[] items) =>
+		new(world, items.Select(item => new ItemCount(item.Id, item.Count)).ToArray());
+
+	/// <summary>An inventory with no items at all, for a lineup that carries none.</summary>
+	public static InventoryState NoInventory() =>
+		new(new ItemCatalogueValues(Array.Empty<ItemValues>()), new InventorySnapshot(Array.Empty<WorldInventory>()));
+
 	/// <summary>A group of one enemy, with the enemy's own id as the group's.</summary>
 	public static EncounterValues Group(string enemyId) =>
 		new(enemyId, new[] { new EnemyValues(enemyId, EnemyValues.NameKeyOf(enemyId), TestTuning.Stats(healthPoints: 10), experience: 5, attackWeight: 0, skills: NoSkills) }, cannotFlee: false);
@@ -32,7 +56,7 @@ internal static class TestFights
 	/// </summary>
 	public static CombatAftermath AWinWhereTheLastGoesDown(PartyState party)
 	{
-		CombatLineup lineup = CombatLineup.For(party, World.Fantasy, Foe());
+		CombatLineup lineup = CombatLineup.For(party, TestFights.NoInventory(), World.Fantasy, Foe());
 		int members = lineup.Party.Count;
 		Assert.True(members >= 2, "The last member going down is a win only with someone else standing.");
 
@@ -46,7 +70,7 @@ internal static class TestFights
 		random.Hit();
 		random.Hit();
 
-		CombatRunner runner = CombatRunner.Start(lineup.Party, lineup.Enemies, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
+		CombatRunner runner = CombatRunner.Start(lineup.Party, lineup.Enemies, lineup.Items, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
 		runner.SubmitOrders(Enumerable.Range(0, members).Select(member => (CombatOrder)new AttackOrder(CombatantId.Party(member), CombatantId.Enemy(0))).ToArray());
 		runner.AnswerEnemyAttack(runner.PendingAttack.Result.Damage);
 
@@ -70,12 +94,12 @@ internal static class TestFights
 	/// </summary>
 	public static CombatAftermath AFlight(PartyState party, bool lastGoesDownFirst)
 	{
-		CombatLineup lineup = CombatLineup.For(party, World.Fantasy, Pursuer());
+		CombatLineup lineup = CombatLineup.For(party, TestFights.NoInventory(), World.Fantasy, Pursuer());
 		int members = lineup.Party.Count;
 		Assert.True(members >= 2, "A flight here is for a party of two or more.");
 
 		var random = new ScriptedCombatRandom();
-		CombatRunner runner = CombatRunner.Start(lineup.Party, lineup.Enemies, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
+		CombatRunner runner = CombatRunner.Start(lineup.Party, lineup.Enemies, lineup.Items, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
 
 		if (lastGoesDownFirst)
 		{
@@ -110,14 +134,14 @@ internal static class TestFights
 	/// <summary>A loss in the Fantasy world, against <see cref="Foe"/>, for the protagonist alone.</summary>
 	public static CombatAftermath ALoss(PartyState party)
 	{
-		CombatLineup lineup = CombatLineup.For(party, World.Fantasy, Foe());
+		CombatLineup lineup = CombatLineup.For(party, TestFights.NoInventory(), World.Fantasy, Foe());
 		Assert.Single(lineup.Party);
 
 		var random = new ScriptedCombatRandom();
 		random.Index(0, among: 1);
 		random.Hit();
 
-		CombatRunner runner = CombatRunner.Start(lineup.Party, lineup.Enemies, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
+		CombatRunner runner = CombatRunner.Start(lineup.Party, lineup.Enemies, lineup.Items, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
 		runner.SubmitOrders(new CombatOrder[] { new AttackOrder(CombatantId.Party(0), CombatantId.Enemy(0)) });
 		runner.AnswerEnemyAttack(runner.PendingAttack.Result.Damage);
 

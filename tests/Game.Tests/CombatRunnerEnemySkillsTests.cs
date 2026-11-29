@@ -42,7 +42,7 @@ public class CombatRunnerEnemySkillsTests
 			skills.Select(entry => new EnemySkillValues(entry.Skill, entry.Weight))));
 
 	private static CombatRunner Start(ScriptedCombatRandom random, CombatantSetup[] party, params CombatantSetup[] enemies) =>
-		CombatRunner.Start(party, enemies, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
+		CombatRunner.Start(party, enemies, TestFights.NoItems, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
 
 	private static AttackResult Hit(int damage) => AttackResult.Hit(damage, isCritical: false);
 
