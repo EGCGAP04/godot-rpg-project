@@ -418,7 +418,7 @@ public sealed class CombatRunner
 			if (actor.Id.Side == CombatSide.Enemy)
 			{
 				Combatant victim = PickStanding(_party);
-				AttackResult worked = _pipeline.Resolve(actor.Stats, victim.Stats, ActionKind.Attack, _random, defending: Defends(victim));
+				AttackResult worked = _pipeline.Resolve(actor.Stats, victim.Stats, actor.Stats.AttackDamage, ActionKind.Attack, _random, defending: Defends(victim));
 
 				PendingAttack = new PendingEnemyAttack(actor.Id, victim.Id, worked);
 				Step = CombatStep.EnemyAttackPending;
@@ -465,7 +465,8 @@ public sealed class CombatRunner
 			target = PickStanding(_enemies);
 
 		// Enemies only attack: none of them defends.
-		AttackResult result = _pipeline.Resolve(AttackingStats(actor), target.Stats, ActionKind.Attack, _random, defending: false);
+		BaseStats attacking = AttackingStats(actor);
+		AttackResult result = _pipeline.Resolve(attacking, target.Stats, attacking.AttackDamage, ActionKind.Attack, _random, defending: false);
 		Apply(actor.Id, target, result, result.Damage);
 	}
 

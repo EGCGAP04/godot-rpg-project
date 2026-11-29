@@ -11,3 +11,4 @@ FocusAttackPercent = 50
 FocusRounds = 3
 MeditatePercent = 25
 MeditateMinimum = 1
+HealMinimum = 1

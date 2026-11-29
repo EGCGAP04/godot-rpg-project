@@ -31,6 +31,7 @@
     <Compile Include="..\..\Game\Combat\CombatTuningValues.cs" Link="GameLogic\CombatTuningValues.cs" />
     <Compile Include="..\..\Game\Combat\AttackResult.cs" Link="GameLogic\AttackResult.cs" />
     <Compile Include="..\..\Game\Combat\DamagePipeline.cs" Link="GameLogic\DamagePipeline.cs" />
+    <Compile Include="..\..\Game\Combat\EffectAmounts.cs" Link="GameLogic\EffectAmounts.cs" />
     <Compile Include="..\..\Game\Combat\CombatantId.cs" Link="GameLogic\CombatantId.cs" />
     <Compile Include="..\..\Game\Combat\CombatantSetup.cs" Link="GameLogic\CombatantSetup.cs" />
     <Compile Include="..\..\Game\Combat\Combatant.cs" Link="GameLogic\Combatant.cs" />

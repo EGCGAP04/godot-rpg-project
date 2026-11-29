@@ -42,8 +42,9 @@ public static class TestTuning
 	/// The combat tuning the combat tests run with: a hit does at least 1, and the base
 	/// damage varies by 10% either way, so its ends are 90% and 110%. Defending halves the
 	/// damage, a focus raises the attack by half for 3 rounds, and a meditation gives back
-	/// a quarter of the most mana, 1 at least: the game's own numbers today, written here
-	/// so tuning the game does not break the tests.
+	/// a quarter of the most mana, 1 at least, and a heal of a share of the most health gives
+	/// 1 at least: the game's own numbers today, written here so tuning the game does not
+	/// break the tests.
 	/// </summary>
 	public static CombatTuningValues Combat(
 		int minimumDamage = 1,
@@ -52,8 +53,9 @@ public static class TestTuning
 		int focusAttackPercent = 50,
 		int focusRounds = 3,
 		int meditatePercent = 25,
-		int meditateMinimum = 1) =>
-		new(minimumDamage, damageVariationPercent, defendReductionPercent, focusAttackPercent, focusRounds, meditatePercent, meditateMinimum);
+		int meditateMinimum = 1,
+		int healMinimum = 1) =>
+		new(minimumDamage, damageVariationPercent, defendReductionPercent, focusAttackPercent, focusRounds, meditatePercent, meditateMinimum, healMinimum);
 
 	/// <summary>Stats with only the named ones set, so a test reads as what it is about.</summary>
 	public static BaseStats Stats(int healthPoints = 0, int attackDamage = 0, int armor = 0, int manaPoints = 0, int agility = 0, int luck = 0, int hitRate = 0) =>
