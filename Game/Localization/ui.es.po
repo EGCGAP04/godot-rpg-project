@@ -91,6 +91,18 @@ msgstr "{name} medita y recupera {mana} PM."
 msgid "ui.combat.log.escape_failed"
 msgstr "El grupo intenta huir, pero no puede escapar."
 
+#. {user} is a combatant's name; {skill}, a skill's name (skill.*).
+msgid "ui.combat.log.skill"
+msgstr "{user} usa {skill}."
+
+#. {target} is a combatant's name; {health}, a number.
+msgid "ui.combat.log.healed"
+msgstr "{target} recupera {health} PV."
+
+#. A life steal. {user} is a combatant's name; {health}, a number.
+msgid "ui.combat.log.drained"
+msgstr "{user} recupera {health} PV."
+
 #. {world} is a world's name (world.*); {cycle}, a number.
 msgid "ui.hud.world_and_cycle"
 msgstr "{world}  -  Ciclo {cycle}"

@@ -9,6 +9,9 @@ using System;
 /// a line gives is the damage taken, which for an enemy's attack is what the screen
 /// answered. <see cref="FightEnded"/> has no line: the result pages tell it. Neither has an
 /// <see cref="EscapeAttempted"/> that got away, for the same reason; one that failed does.
+/// A skill's line names it, and its hits and heals follow with lines of their own; a life
+/// steal has a line only when it gave something back, since every hit of an effect that
+/// steals has its event.
 /// </remarks>
 public static class CombatLog
 {
@@ -22,6 +25,9 @@ public static class CombatLog
 	public const string Focuses = "ui.combat.log.focuses";
 	public const string Meditates = "ui.combat.log.meditates";
 	public const string EscapeFailed = "ui.combat.log.escape_failed";
+	public const string UsesSkill = "ui.combat.log.skill";
+	public const string Heals = "ui.combat.log.healed";
+	public const string Drains = "ui.combat.log.drained";
 
 	/// <summary>The event's line, or <c>null</c> for one the log does not show.</summary>
 	/// <exception cref="ArgumentException">The event is of a kind the log does not know.</exception>
@@ -39,6 +45,10 @@ public static class CombatLog
 			Defended defended => TextTemplate.Fill(translate(Defends), ("name", names.Of(defended.Member))),
 			Focused focused => TextTemplate.Fill(translate(Focuses), ("name", names.Of(focused.Member))),
 			Meditated meditated => TextTemplate.Fill(translate(Meditates), ("name", names.Of(meditated.Member)), ("mana", meditated.Recovered)),
+			SkillUsed used => TextTemplate.Fill(translate(UsesSkill), ("user", names.Of(used.User)), ("skill", translate(SkillValues.NameKeyOf(used.SkillId)))),
+			Healed healed => TextTemplate.Fill(translate(Heals), ("target", names.Of(healed.Target)), ("health", healed.Amount)),
+			Drained { Amount: 0 } => null,
+			Drained drained => TextTemplate.Fill(translate(Drains), ("user", names.Of(drained.User)), ("health", drained.Amount)),
 			EscapeAttempted { Escaped: true } => null,
 			EscapeAttempted => translate(EscapeFailed),
 			FightEnded => null,

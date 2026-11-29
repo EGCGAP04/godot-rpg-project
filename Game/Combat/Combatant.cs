@@ -20,6 +20,8 @@ public sealed class Combatant
 		ManaPoints = setup.ManaPoints;
 		Level = setup.Level;
 		Skills = setup.Skills;
+		AttackWeight = setup.AttackWeight;
+		Choices = setup.Choices;
 	}
 
 	public CombatantId Id { get; }
@@ -37,6 +39,12 @@ public sealed class Combatant
 
 	/// <summary>The skills it can use, in order.</summary>
 	public IReadOnlyList<SkillValues> Skills { get; }
+
+	/// <summary>How often an enemy chooses to attack, against its <see cref="Choices"/>. 0 for anyone who chooses nothing.</summary>
+	public int AttackWeight { get; }
+
+	/// <summary>An enemy's skills with how often it chooses each. Empty for a member, and for an enemy that only attacks.</summary>
+	public IReadOnlyList<EnemySkillValues> Choices { get; }
 
 	/// <summary>Down at 0 health: it takes no turn and nobody targets it.</summary>
 	public bool IsDown => HealthPoints == 0;

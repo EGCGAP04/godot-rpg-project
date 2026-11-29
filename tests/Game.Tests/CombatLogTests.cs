@@ -20,6 +20,10 @@ public class CombatLogTests
 		[CombatLog.Focuses] = "{name} focuses",
 		[CombatLog.Meditates] = "{name} +{mana}",
 		[CombatLog.EscapeFailed] = "no escape",
+		[CombatLog.UsesSkill] = "{user} uses {skill}",
+		[CombatLog.Heals] = "{target} +{health} HP",
+		[CombatLog.Drains] = "{user} drains {health}",
+		["skill.spark"] = "Spark",
 		[CombatantNames.NameWithLetter] = "{name}{letter}",
 		["speaker.hero"] = "Hero",
 		["enemy.weak"] = "Weak"
@@ -169,5 +173,28 @@ public class CombatLogTests
 		};
 
 		Assert.Equal(expected, string.Join("|", events.Select(happened => CombatLog.LineFor(happened, names, key => texts[key]))));
+	}
+
+	// --- Skills (#106) ---
+
+	[Fact]
+	public void ASkill_SaysWhoUsedItAndItsName()
+	{
+		Assert.Equal("Hero uses Spark", Line(new SkillUsed(CombatantId.Party(0), "spark", ManaAfter: 7)));
+		Assert.Equal("WeakB uses Spark", Line(new SkillUsed(CombatantId.Enemy(1), "spark", ManaAfter: 0)));
+	}
+
+	[Fact]
+	public void AHeal_SaysWhoGotHowMuchBack_EvenNothing()
+	{
+		Assert.Equal("WeakA +6 HP", Line(new Healed(CombatantId.Enemy(1), CombatantId.Enemy(0), 6, HealthAfter: 10)));
+		Assert.Equal("Hero +0 HP", Line(new Healed(CombatantId.Party(0), CombatantId.Party(0), 0, HealthAfter: 20)));
+	}
+
+	[Fact]
+	public void ALifeSteal_HasALine_OnlyWhenItGaveSomethingBack()
+	{
+		Assert.Equal("Hero drains 5", Line(new Drained(CombatantId.Party(0), 5, HealthAfter: 55)));
+		Assert.Null(Line(new Drained(CombatantId.Party(0), 0, HealthAfter: 100)));
 	}
 }

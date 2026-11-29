@@ -194,11 +194,18 @@ public class CombatLineupTests
 	}
 
 	[Fact]
-	public void TheEnemies_GoInAtLevelOne_WithNoSkillsYet()
+	public void TheEnemies_GoInAtLevelOne_WithTheirSkillsAndWeights()
 	{
-		CombatLineup lineup = CombatLineup.For(PartyOfThree(), World.Fantasy, Group(Enemy("weak", 10)));
+		var spark = new SkillValues("spark", "skill.spark", 3, SkillTarget.OneFoe, new[] { new EffectValues(EffectKind.AttackDamage, 150, 0, 0) });
+		var caster = new EnemyValues("caster", "enemy.caster", TestTuning.Stats(healthPoints: 10, manaPoints: 6), 5, attackWeight: 2, new[] { new EnemySkillValues(spark, 3) });
 
-		Assert.Equal(1, lineup.Enemies[0].Level);
-		Assert.Empty(lineup.Enemies[0].Skills);
+		CombatLineup lineup = CombatLineup.For(PartyOfThree(), World.Fantasy, Group(caster, Enemy("weak", 10)));
+
+		Assert.Equal(new[] { 1, 1 }, lineup.Enemies.Select(enemy => enemy.Level));
+		Assert.Equal(CombatantSetup.ForEnemy(caster), lineup.Enemies[0]);
+		Assert.Equal(new[] { spark }, lineup.Enemies[0].Skills);
+		Assert.Equal(2, lineup.Enemies[0].AttackWeight);
+		Assert.Empty(lineup.Enemies[1].Choices);
+		Assert.Equal(0, lineup.Enemies[1].AttackWeight);
 	}
 }

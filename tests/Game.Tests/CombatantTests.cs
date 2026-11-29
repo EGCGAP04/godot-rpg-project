@@ -324,4 +324,38 @@ public class CombatantTests
 		Assert.Throws<InvalidOperationException>(() => combatant.RecoverHealth(5));
 		Assert.Equal(0, combatant.HealthPoints);
 	}
+
+	[Fact]
+	public void AnEnemysSetup_IsAtFull_AtLevelOne_WithItsSkillsAndWeights()
+	{
+		var caster = new EnemyValues("caster", "enemy.caster", Stats, 5, attackWeight: 2, new[] { new EnemySkillValues(Spark, 1), new EnemySkillValues(Mend, 4) });
+
+		CombatantSetup setup = CombatantSetup.ForEnemy(caster);
+		var combatant = new Combatant(CombatantId.Enemy(0), setup);
+
+		Assert.Equal((30, 10, 1), (setup.HealthPoints, setup.ManaPoints, setup.Level));
+		Assert.Equal(new[] { Spark, Mend }, setup.Skills);
+		Assert.Equal(2, combatant.AttackWeight);
+		Assert.Equal(caster.Skills, combatant.Choices);
+		Assert.Throws<ArgumentNullException>(() => CombatantSetup.ForEnemy(null));
+	}
+
+	[Fact]
+	public void AMembersSetup_ChoosesNothing()
+	{
+		var setup = new CombatantSetup("speaker.someone", Stats, 30, 10, 1, new[] { Spark });
+
+		Assert.Equal(0, setup.AttackWeight);
+		Assert.Empty(setup.Choices);
+	}
+
+	[Fact]
+	public void TwoEnemiesSetups_DifferByTheirWeights()
+	{
+		var often = new EnemyValues("caster", "enemy.caster", Stats, 5, attackWeight: 1, new[] { new EnemySkillValues(Spark, 9) });
+		var seldom = new EnemyValues("caster", "enemy.caster", Stats, 5, attackWeight: 1, new[] { new EnemySkillValues(Spark, 1) });
+
+		Assert.NotEqual(CombatantSetup.ForEnemy(often), CombatantSetup.ForEnemy(seldom));
+		Assert.Equal(CombatantSetup.ForEnemy(often), CombatantSetup.ForEnemy(often));
+	}
 }

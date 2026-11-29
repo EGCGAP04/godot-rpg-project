@@ -44,7 +44,7 @@ public sealed class CombatLineup
 	/// </summary>
 	public IReadOnlyList<CombatantSetup> Party { get; }
 
-	/// <summary>The group's enemies, in its order, at full.</summary>
+	/// <summary>The group's enemies, in its order, at full, with their skills and how often they choose each.</summary>
 	public IReadOnlyList<CombatantSetup> Enemies { get; }
 
 	/// <summary>Lines up the party as it is now, in a world, against a group.</summary>
@@ -72,7 +72,7 @@ public sealed class CombatLineup
 			.ToArray();
 
 		CombatantSetup[] enemies = encounter.Enemies
-			.Select(enemy => CombatantSetup.AtFull(enemy.NameKey, enemy.Stats))
+			.Select(CombatantSetup.ForEnemy)
 			.ToArray();
 
 		return new CombatLineup(world, encounter, Array.AsReadOnly(memberIds), Array.AsReadOnly(members), Array.AsReadOnly(enemies));

@@ -37,16 +37,21 @@ public enum CombatResult
 }
 
 /// <summary>
-/// An enemy's attack, worked out and not applied yet: who attacks, whom, and what the
-/// damage pipeline answered, with armor and the target's defence already taken out of
-/// the damage.
+/// An enemy's hit, worked out and not applied yet: who attacks, whom, what the damage
+/// pipeline answered, with armor and the target's defence already taken out of the damage,
+/// and the skill it comes from, if any.
 /// </summary>
 /// <remarks>
 /// A fight where the player dodges in real time answers with what got through, as it is.
 /// Such a scene will need to know whether the target defends, to take the defence out of
 /// what it lets through; the day it exists, this record carries that too.
 /// </remarks>
-public sealed record PendingEnemyAttack(CombatantId Attacker, CombatantId Target, AttackResult Result);
+/// <param name="SkillId">
+/// The skill whose damage this is, so a dodging scene knows what comes; null for an
+/// attack. A skill with several damage effects, or aimed at the whole party, is one of
+/// these for each effect on each member.
+/// </param>
+public sealed record PendingEnemyAttack(CombatantId Attacker, CombatantId Target, AttackResult Result, string SkillId);
 
 /// <summary>
 /// Runs one fight, a round at a time: it takes an order for every member, works the
@@ -83,8 +88,16 @@ public sealed record PendingEnemyAttack(CombatantId Attacker, CombatantId Target
 /// one aimed at every enemy roll nothing of their own.
 /// </item>
 /// <item>
+/// On the turn of an enemy with skills, first one index roll over the sum of the weights of
+/// its attack and of the skills it can choose (<see cref="EnemyValues.Skills"/>). An enemy
+/// with none rolls nothing for it, so every fight with only such enemies rolls what it did
+/// before #106.
+/// </item>
+/// <item>
 /// On an enemy's attack, an index roll among the standing members, always, even when one
-/// is left.
+/// is left. An enemy's skill aimed at one member rolls the same; one aimed at the whole
+/// party or at an ally does not. Then the pipeline's own, for each damage effect on each
+/// member.
 /// </item>
 /// <item>
 /// In a round the party flees, one roll for the escape, after the turn order's and before
@@ -131,6 +144,16 @@ public sealed record PendingEnemyAttack(CombatantId Attacker, CombatantId Target
 /// percentage, the earlier in the party's order on a tie, with no roll.
 /// </para>
 /// <para>
+/// <b>An enemy chooses on its turn,</b> by weight, among its attack and the skills it can
+/// pay for, leaving out a heal when everyone standing on its side is at their most, since it
+/// would do nothing. Its attack always stays. It pays and aims a skill as a member does,
+/// with no ordered target: one member by a roll, the whole party in its order, or its own
+/// side's most hurt. <b>Each damage it does to a member is a step,</b> one for each effect
+/// on each member, answered as an attack is (<see cref="PendingEnemyAttack.SkillId"/> says
+/// which skill), and its life steal comes from the damage answered, so a hit dodged in real
+/// time steals nothing. Its heals apply without stopping.
+/// </para>
+/// <para>
 /// <b>Fleeing is the party's,</b> a <see cref="FleeOrder"/> that is the round's only
 /// order, and only in a fight that can be fled (<see cref="CanFlee"/>). The round starts
 /// as any other, and before any turn one roll is made against
@@ -156,6 +179,11 @@ public sealed class CombatRunner
 	private Dictionary<CombatantId, CombatOrder> _orders = new();
 	private IReadOnlyList<Combatant> _turns = Array.Empty<Combatant>();
 	private int _turn;
+
+	// A skill under way, which an enemy's hit on a member stops until it is answered, and
+	// the effect that hit, whose life steal waits for the answer.
+	private Casting _casting;
+	private EffectValues _pendingEffect;
 
 	private CombatRunner(List<Combatant> party, List<Combatant> enemies, bool canFlee, DamagePipeline pipeline, StatFormulas formulas, CombatTuningValues tuning, ICombatRandom random)
 	{
@@ -331,12 +359,26 @@ public sealed class CombatRunner
 			throw new ArgumentOutOfRangeException(nameof(damageTaken), damageTaken, "The damage taken cannot be negative.");
 
 		PendingEnemyAttack attack = PendingAttack;
+		EffectValues effect = _pendingEffect;
 		PendingAttack = null;
+		_pendingEffect = null;
 
-		Apply(Find(attack.Attacker), Find(attack.Target), attack.Result, damageTaken, drain: null);
+		Apply(Find(attack.Attacker), Find(attack.Target), attack.Result, damageTaken, drain: effect);
 
 		if (Step == CombatStep.Finished)
+		{
+			_casting = null;
 			return;
+		}
+
+		// The rest of the skill the hit came from, which may stop again.
+		if (_casting != null)
+		{
+			Cast();
+
+			if (IsStopped)
+				return;
+		}
 
 		_turn++;
 		Continue();
@@ -458,41 +500,11 @@ public sealed class CombatRunner
 			}
 
 			if (actor.Id.Side == CombatSide.Enemy)
-			{
-				Combatant victim = PickStanding(_party);
-				AttackResult worked = _pipeline.Resolve(actor.Stats, victim.Stats, actor.Stats.AttackDamage, ActionKind.Attack, _random, defending: Defends(victim));
+				EnemyTurn(actor);
+			else
+				MemberTurn(actor);
 
-				PendingAttack = new PendingEnemyAttack(actor.Id, victim.Id, worked);
-				Step = CombatStep.EnemyAttackPending;
-				return;
-			}
-
-			// In a round the party failed to flee, the members have no order of their own.
-			switch (_orders.GetValueOrDefault(actor.Id))
-			{
-				case AttackOrder order:
-					Attack(actor, order);
-					break;
-
-				// Defending acted when the round started.
-				case DefendOrder:
-					break;
-
-				case FocusOrder:
-					actor.FocusThrough(Round + _tuning.FocusRounds);
-					_events.Add(new Focused(actor.Id, _tuning.FocusRounds));
-					break;
-
-				case MeditateOrder:
-					Meditate(actor);
-					break;
-
-				case SkillOrder order:
-					UseSkill(actor, order);
-					break;
-			}
-
-			if (Step == CombatStep.Finished)
+			if (IsStopped)
 				return;
 
 			_turn++;
@@ -500,6 +512,97 @@ public sealed class CombatRunner
 
 		Round++;
 		Step = CombatStep.AwaitingOrders;
+	}
+
+	/// <summary>Whether the turn being played stopped: on an enemy's hit to answer, or at the fight's end.</summary>
+	private bool IsStopped => PendingAttack != null || Step == CombatStep.Finished;
+
+	/// <summary>An enemy's turn: what it chooses, then its attack, which always stops, or its skill.</summary>
+	private void EnemyTurn(Combatant actor)
+	{
+		SkillValues skill = ChooseSkill(actor);
+
+		if (skill != null)
+		{
+			UseSkill(actor, skill, ordered: null);
+			return;
+		}
+
+		Combatant victim = PickStanding(_party);
+		AttackResult worked = _pipeline.Resolve(actor.Stats, victim.Stats, actor.Stats.AttackDamage, ActionKind.Attack, _random, defending: Defends(victim));
+		Await(actor, victim, worked, skill: null, effect: null);
+	}
+
+	/// <summary>
+	/// What an enemy with skills does on its turn, by one index roll over the weights of its
+	/// attack and of the skills it can choose: null for the attack. An enemy with none
+	/// attacks, and rolls nothing for it.
+	/// </summary>
+	private SkillValues ChooseSkill(Combatant actor)
+	{
+		if (actor.Choices.Count == 0)
+			return null;
+
+		// EnemyValues checked that the weights of all of them fit an int.
+		EnemySkillValues[] open = actor.Choices.Where(choice => actor.ManaPoints >= choice.Skill.ManaCost && !WouldDoNothing(actor, choice.Skill)).ToArray();
+		int roll = _random.Index(actor.AttackWeight + open.Sum(choice => choice.Weight));
+
+		if (roll < actor.AttackWeight)
+			return null;
+
+		roll -= actor.AttackWeight;
+
+		foreach (EnemySkillValues choice in open)
+		{
+			if (roll < choice.Weight)
+				return choice.Skill;
+
+			roll -= choice.Weight;
+		}
+
+		throw new InvalidOperationException($"The roll of {actor.Id}'s choice went past the sum of its weights.");
+	}
+
+	/// <summary>A heal is chosen only when someone standing on its user's side is below their most.</summary>
+	private bool WouldDoNothing(Combatant actor, SkillValues skill) =>
+		skill.Target == SkillTarget.OneAlly && Standing(OwnSide(actor)).All(ally => ally.HealthPoints == ally.Stats.HealthPoints);
+
+	/// <summary>Stops the turn on an enemy's hit, for the driver to answer with the damage taken.</summary>
+	/// <param name="effect">The skill's effect that hit, whose life steal waits for the answer; null for an attack.</param>
+	private void Await(Combatant actor, Combatant victim, AttackResult worked, SkillValues skill, EffectValues effect)
+	{
+		PendingAttack = new PendingEnemyAttack(actor.Id, victim.Id, worked, skill?.Id);
+		_pendingEffect = effect;
+		Step = CombatStep.EnemyAttackPending;
+	}
+
+	/// <summary>A member's turn, as their order says.</summary>
+	private void MemberTurn(Combatant actor)
+	{
+		// In a round the party failed to flee, the members have no order of their own.
+		switch (_orders.GetValueOrDefault(actor.Id))
+		{
+			case AttackOrder order:
+				Attack(actor, order);
+				break;
+
+			// Defending acted when the round started.
+			case DefendOrder:
+				break;
+
+			case FocusOrder:
+				actor.FocusThrough(Round + _tuning.FocusRounds);
+				_events.Add(new Focused(actor.Id, _tuning.FocusRounds));
+				break;
+
+			case MeditateOrder:
+				Meditate(actor);
+				break;
+
+			case SkillOrder order:
+				UseSkill(actor, actor.SkillNamed(order.SkillId), order.Target);
+				break;
+		}
 	}
 
 	/// <summary>A member's attack, on the ordered target or, if it went down, on another standing enemy.</summary>
@@ -558,27 +661,78 @@ public sealed class CombatRunner
 	}
 
 	/// <summary>A skill, on its user's turn: its cost, then each of its effects on each target, in order.</summary>
-	private void UseSkill(Combatant actor, SkillOrder order)
+	/// <param name="ordered">The target a member's order named, or null: an enemy's, or one aimed at every foe.</param>
+	private void UseSkill(Combatant actor, SkillValues skill, CombatantId? ordered)
 	{
-		SkillValues skill = actor.SkillNamed(order.SkillId);
-
 		actor.SpendMana(skill.ManaCost);
 		_events.Add(new SkillUsed(actor.Id, skill.Id, actor.ManaPoints));
 
-		foreach (Combatant target in TargetsOf(actor, skill, order.Target))
+		_casting = new Casting(actor, skill, TargetsOf(actor, skill, ordered));
+		Cast();
+	}
+
+	/// <summary>
+	/// Applies the effects of the skill under way, target by target and effect by effect,
+	/// from where it stopped, until it is done, the fight ends, or an enemy's hit on a member
+	/// stops it to be answered.
+	/// </summary>
+	private void Cast()
+	{
+		Casting casting = _casting;
+
+		while (casting.Target < casting.Targets.Count)
 		{
-			foreach (EffectValues effect in skill.Effects)
+			Combatant target = casting.Targets[casting.Target];
+
+			// A target that went down takes none of the effects left; the next one does.
+			if (casting.Effect == casting.Skill.Effects.Count || target.IsDown)
 			{
-				// A target that went down takes none of the effects left; the next one does.
-				if (target.IsDown)
-					break;
-
-				ApplyEffect(actor, target, effect);
-
-				if (Step == CombatStep.Finished)
-					return;
+				casting.Target++;
+				casting.Effect = 0;
+				continue;
 			}
+
+			EffectValues effect = casting.Skill.Effects[casting.Effect];
+			casting.Effect++;
+
+			if (casting.User.Id.Side == CombatSide.Enemy && effect.IsDamage)
+			{
+				BaseStats attacking = AttackingStats(casting.User);
+				double baseDamage = _amounts.BaseDamage(effect, attacking, casting.User.Level);
+				AttackResult worked = _pipeline.Resolve(attacking, target.Stats, baseDamage, ActionKind.Skill, _random, defending: Defends(target));
+
+				Await(casting.User, target, worked, casting.Skill, effect);
+				return;
+			}
+
+			ApplyEffect(casting.User, target, effect);
+
+			if (Step == CombatStep.Finished)
+				break;
 		}
+
+		_casting = null;
+	}
+
+	/// <summary>Where a skill under way stands: whose, on whom, and the next target and effect.</summary>
+	private sealed class Casting
+	{
+		public Casting(Combatant user, SkillValues skill, IReadOnlyList<Combatant> targets)
+		{
+			User = user;
+			Skill = skill;
+			Targets = targets;
+		}
+
+		public Combatant User { get; }
+
+		public SkillValues Skill { get; }
+
+		public IReadOnlyList<Combatant> Targets { get; }
+
+		public int Target { get; set; }
+
+		public int Effect { get; set; }
 	}
 
 	/// <summary>

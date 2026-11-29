@@ -19,10 +19,21 @@ using System.Linq;
 /// member's in that world, none twice. Two setups with the same values are equal, skills
 /// included.
 /// </para>
+/// <para>
+/// An enemy built with <see cref="ForEnemy"/> also carries how often it chooses each thing
+/// it can do: <see cref="AttackWeight"/> and <see cref="Choices"/>, as its
+/// <see cref="EnemyValues"/> checked them. Anyone else chooses nothing, so has an attack
+/// weight of 0 and no choices, and an enemy set up that way only attacks.
+/// </para>
 /// </remarks>
 public sealed record CombatantSetup
 {
 	public CombatantSetup(string nameKey, BaseStats stats, int healthPoints, int manaPoints, int level, IEnumerable<SkillValues> skills)
+		: this(nameKey, stats, healthPoints, manaPoints, level, skills, attackWeight: 0, choices: Array.Empty<EnemySkillValues>())
+	{
+	}
+
+	private CombatantSetup(string nameKey, BaseStats stats, int healthPoints, int manaPoints, int level, IEnumerable<SkillValues> skills, int attackWeight, IReadOnlyList<EnemySkillValues> choices)
 	{
 		if (string.IsNullOrWhiteSpace(nameKey))
 			throw new ArgumentException("A combatant needs the key of its name.", nameof(nameKey));
@@ -51,6 +62,8 @@ public sealed record CombatantSetup
 		ManaPoints = manaPoints;
 		Level = level;
 		Skills = list.AsReadOnly();
+		AttackWeight = attackWeight;
+		Choices = choices;
 	}
 
 	public string NameKey { get; }
@@ -67,9 +80,31 @@ public sealed record CombatantSetup
 	/// <summary>The skills it can use in this fight, in order. Focusing and meditating are not among them.</summary>
 	public IReadOnlyList<SkillValues> Skills { get; }
 
+	/// <summary>How often an enemy chooses to attack, against its <see cref="Choices"/>. 0 for anyone who chooses nothing.</summary>
+	public int AttackWeight { get; }
+
+	/// <summary>An enemy's skills with how often it chooses each, in its order: the same skills as <see cref="Skills"/>. Empty for anyone else.</summary>
+	public IReadOnlyList<EnemySkillValues> Choices { get; }
+
 	/// <summary>A combatant with all the health and mana its stats allow, at level 1 and with no skills: an enemy that only attacks.</summary>
 	public static CombatantSetup AtFull(string nameKey, BaseStats stats) =>
 		new(nameKey, stats, stats.HealthPoints, stats.ManaPoints, level: 1, skills: Array.Empty<SkillValues>());
+
+	/// <summary>An enemy as it goes into a fight: at full, at level 1, with its skills and how often it chooses each.</summary>
+	public static CombatantSetup ForEnemy(EnemyValues enemy)
+	{
+		ArgumentNullException.ThrowIfNull(enemy);
+
+		return new CombatantSetup(
+			enemy.NameKey,
+			enemy.Stats,
+			enemy.Stats.HealthPoints,
+			enemy.Stats.ManaPoints,
+			level: 1,
+			enemy.Skills.Select(entry => entry.Skill),
+			enemy.AttackWeight,
+			enemy.Skills);
+	}
 
 	public bool Equals(CombatantSetup other) =>
 		other is not null
@@ -78,7 +113,9 @@ public sealed record CombatantSetup
 		&& HealthPoints == other.HealthPoints
 		&& ManaPoints == other.ManaPoints
 		&& Level == other.Level
-		&& Skills.SequenceEqual(other.Skills);
+		&& Skills.SequenceEqual(other.Skills)
+		&& AttackWeight == other.AttackWeight
+		&& Choices.SequenceEqual(other.Choices);
 
 	public override int GetHashCode()
 	{
@@ -91,6 +128,11 @@ public sealed record CombatantSetup
 
 		foreach (SkillValues skill in Skills)
 			hash.Add(skill);
+
+		hash.Add(AttackWeight);
+
+		foreach (EnemySkillValues choice in Choices)
+			hash.Add(choice);
 
 		return hash.ToHashCode();
 	}

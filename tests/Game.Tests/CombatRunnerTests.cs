@@ -171,7 +171,7 @@ public class CombatRunnerTests
 		runner.SubmitOrders(new[] { Attack(0, 0) });
 
 		Assert.Equal(CombatStep.EnemyAttackPending, runner.Step);
-		Assert.Equal(new PendingEnemyAttack(E(0), P(0), AttackResult.Hit(7, isCritical: false)), runner.PendingAttack);
+		Assert.Equal(new PendingEnemyAttack(E(0), P(0), AttackResult.Hit(7, isCritical: false), SkillId: null), runner.PendingAttack);
 		Assert.Equal(new[] { 15 }, Health(runner.Enemies));
 		Assert.Equal(new[] { 30 }, Health(runner.Party));
 		Assert.Equal(1, runner.Round);
@@ -267,7 +267,7 @@ public class CombatRunnerTests
 		runner.SubmitOrders(new[] { Attack(0, 0) });
 
 		Assert.Equal(CombatStep.EnemyAttackPending, runner.Step);
-		Assert.Equal(new PendingEnemyAttack(E(0), P(0), AttackResult.Missed), runner.PendingAttack);
+		Assert.Equal(new PendingEnemyAttack(E(0), P(0), AttackResult.Missed, SkillId: null), runner.PendingAttack);
 
 		runner.AnswerEnemyAttack(0);
 
@@ -586,7 +586,7 @@ public class CombatRunnerTests
 
 		runner.SubmitOrders(new[] { Defend(0) });
 
-		Assert.Equal(new PendingEnemyAttack(E(0), P(0), AttackResult.Hit(10, isCritical: false)), runner.PendingAttack);
+		Assert.Equal(new PendingEnemyAttack(E(0), P(0), AttackResult.Hit(10, isCritical: false), SkillId: null), runner.PendingAttack);
 
 		IReadOnlyList<CombatEvent> events = runner.TakeEvents();
 		Assert.Equal(2, events.Count);
@@ -650,7 +650,7 @@ public class CombatRunnerTests
 
 		runner.SubmitOrders(new CombatOrder[] { Defend(0), Attack(1, 0) });
 
-		Assert.Equal(new PendingEnemyAttack(E(0), P(1), AttackResult.Hit(20, isCritical: false)), runner.PendingAttack);
+		Assert.Equal(new PendingEnemyAttack(E(0), P(1), AttackResult.Hit(20, isCritical: false), SkillId: null), runner.PendingAttack);
 		runner.AnswerEnemyAttack(20);
 		random.RequireUsedUp();
 	}
@@ -1016,7 +1016,7 @@ public class CombatRunnerTests
 		Assert.Equal(2, events.Count);
 		Assert.IsType<RoundStarted>(events[0]);
 		Assert.Equal(new EscapeAttempted(false), events[1]);
-		Assert.Equal(new PendingEnemyAttack(E(0), P(1), AttackResult.Hit(7, isCritical: false)), runner.PendingAttack);
+		Assert.Equal(new PendingEnemyAttack(E(0), P(1), AttackResult.Hit(7, isCritical: false), SkillId: null), runner.PendingAttack);
 
 		runner.AnswerEnemyAttack(7);
 

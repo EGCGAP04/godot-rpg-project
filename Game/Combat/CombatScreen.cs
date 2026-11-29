@@ -500,6 +500,15 @@ public partial class CombatScreen : CanvasLayer
 			case Meditated meditated:
 				_partyMana[meditated.Member.Position] = meditated.ManaAfter;
 				break;
+			case SkillUsed used when used.User.Side == CombatSide.Party:
+				_partyMana[used.User.Position] = used.ManaAfter;
+				break;
+			case Healed healed:
+				(healed.Target.Side == CombatSide.Party ? _partyHealth : _enemyHealth)[healed.Target.Position] = healed.HealthAfter;
+				break;
+			case Drained drained:
+				(drained.User.Side == CombatSide.Party ? _partyHealth : _enemyHealth)[drained.User.Position] = drained.HealthAfter;
+				break;
 			case Focused focused:
 				_partyFocus[focused.Member.Position] = focused.Rounds;
 				break;
