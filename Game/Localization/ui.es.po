@@ -11,17 +11,33 @@ msgstr "Atacar"
 msgid "ui.combat.defend"
 msgstr "Defenderse"
 
-#. A combat command. Room for about twelve characters.
+#. A combat command, which opens the list of skills. Room for about twelve characters.
+msgid "ui.combat.skills"
+msgstr "Habilidades"
+
+#. A combat command, which opens the list of items. Room for about twelve characters.
+msgid "ui.combat.items"
+msgstr "Objetos"
+
+#. An entry of the list of skills. Room for about twelve characters.
 msgid "ui.combat.focus"
 msgstr "Concentrarse"
 
-#. A combat command. Room for about twelve characters.
+#. An entry of the list of skills. Room for about twelve characters.
 msgid "ui.combat.meditate"
 msgstr "Meditar"
 
 #. A combat command. Room for about twelve characters.
 msgid "ui.combat.flee"
 msgstr "Huir"
+
+#. An entry of the list of skills, half the width of the log. {skill} is a skill's name (skill.*); {cost}, a number.
+msgid "ui.combat.skill_entry"
+msgstr "{skill}  {cost} PM"
+
+#. An entry of the list of items, half the width of the log. {item} is an item's name (item.*); {count}, how many are left.
+msgid "ui.combat.item_entry"
+msgstr "{item}  ×{count}"
 
 msgid "ui.combat.player_won"
 msgstr "Gana el jugador."

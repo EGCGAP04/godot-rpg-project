@@ -163,7 +163,7 @@ public class CombatResultPagesTests
 	}
 
 	[Theory]
-	[InlineData("en", "Player wins.|Gained 7 experience.|Hero reached level 2.|Friend was down and gains nothing.")]
+	[InlineData("en", "Player wins.|Gained 7 experience.|Hero reached level 2.|Friend was knocked out and gains nothing.")]
 	[InlineData("es", "Gana el jugador.|Experiencia ganada: 7.|Héroe llegó al nivel 2.|Amigo cayó y no gana nada.")]
 	public void WithTheGamesTables_EveryLineIsFilled(string locale, string expected)
 	{

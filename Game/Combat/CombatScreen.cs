@@ -24,9 +24,18 @@ using Godot;
 /// after <see cref="CombatFinished"/>.
 /// </para>
 /// <para>
-/// <b>The commands are a row,</b> walked with <c>move_left</c> and <c>move_right</c> like
-/// the enemies. One the member cannot choose (<see cref="OrderEntry.CanChoose"/>) stays
-/// in its place, disabled, and the focus passes over it.
+/// <b>The commands are a row of five,</b> walked with <c>move_left</c> and <c>move_right</c>
+/// like the enemies. One the member cannot choose (<see cref="OrderEntry.CanChoose"/>) stays
+/// in its place, disabled, and the focus passes over it. <i>Skills</i> and <i>Items</i>
+/// open their lists where the log and the row are, as a grid of two columns and four rows
+/// walked in the four directions; an entry that cannot be chosen stays in its place,
+/// disabled, the same way. A list longer than eight is not shown past the eighth: none is
+/// yet.
+/// </para>
+/// <para>
+/// <b>A target is a button:</b> the enemies, and the members in the band below for an
+/// order aimed at an ally. Only those that can be chosen take the focus, or the mouse, and
+/// only while a target is being chosen.
 /// </para>
 /// <para>
 /// <b>The log runs on a clock.</b> Each line waits <see cref="LineDelay"/> before the next
@@ -42,6 +51,10 @@ using Godot;
 /// open it acts on nothing, though its stick still sees every release, and its clock stops. It runs with <c>process_mode = Always</c>, because
 /// <c>Main</c> pauses the tree around it.
 /// </para>
+/// <para>
+/// A member who goes down shows it with the hit that downs them: their focus goes, and
+/// their mana shows 0, since going down drains it.
+/// </para>
 /// </remarks>
 public partial class CombatScreen : CanvasLayer
 {
@@ -55,6 +68,10 @@ public partial class CombatScreen : CanvasLayer
 	public const string StandaloneEncounterPath = "res://Enemy/Encounters/demo_patrol.tres";
 
 	private const int LogLines = 4;
+
+	// The grid a list of skills or items is shown in.
+	private const int ListColumns = 2;
+	private const int ListSlots = 8;
 
 	private enum Phase
 	{
@@ -105,24 +122,18 @@ public partial class CombatScreen : CanvasLayer
 
 	private HBoxContainer _enemies;
 	private HBoxContainer _members;
+	private Control _logPanel;
 	private Label _logLabel;
 	private Label _resultLabel;
 	private Control _commands;
-	private readonly Dictionary<RowButton, Button> _commandButtons = new();
+	private readonly Dictionary<CombatCommand, Button> _commandButtons = new();
+	private Control _listPanel;
+	private readonly List<Button> _listButtons = new();
 
-	/// <summary>
-	/// The row of buttons as the scene still has it, until the screen shows the lists of
-	/// skills and items: focusing and meditating are the first two entries of the list of
-	/// skills, chosen from the row in one press.
-	/// </summary>
-	private enum RowButton
-	{
-		Attack,
-		Defend,
-		Focus,
-		Meditate,
-		Flee
-	}
+	// The entry of a list last chosen, for the focus to land on when the player comes back
+	// to that list from its target; -1 on opening a list.
+	private int _chosenEntry = -1;
+
 	private ScreenFade _fade;
 
 	public override void _Ready()
@@ -139,14 +150,16 @@ public partial class CombatScreen : CanvasLayer
 
 		_enemies = GetNode<HBoxContainer>("Enemies");
 		_members = GetNode<HBoxContainer>("Members");
+		_logPanel = GetNode<Control>("LogPanel");
 		_logLabel = GetNode<Label>("LogPanel/LogLabel");
 		_resultLabel = GetNode<Label>("LogPanel/ResultLabel");
 		_commands = GetNode<Control>("Commands");
-		_commandButtons[RowButton.Attack] = GetNode<Button>("Commands/AttackButton");
-		_commandButtons[RowButton.Defend] = GetNode<Button>("Commands/DefendButton");
-		_commandButtons[RowButton.Focus] = GetNode<Button>("Commands/FocusButton");
-		_commandButtons[RowButton.Meditate] = GetNode<Button>("Commands/MeditateButton");
-		_commandButtons[RowButton.Flee] = GetNode<Button>("Commands/FleeButton");
+		_commandButtons[CombatCommand.Attack] = GetNode<Button>("Commands/AttackButton");
+		_commandButtons[CombatCommand.Skills] = GetNode<Button>("Commands/SkillsButton");
+		_commandButtons[CombatCommand.Items] = GetNode<Button>("Commands/ItemsButton");
+		_commandButtons[CombatCommand.Defend] = GetNode<Button>("Commands/DefendButton");
+		_commandButtons[CombatCommand.Flee] = GetNode<Button>("Commands/FleeButton");
+		_listPanel = GetNode<Control>("ListPanel");
 		_fade = GetNode<ScreenFade>("ScreenFade");
 
 		_party = Party.Instance.State;
@@ -171,10 +184,12 @@ public partial class CombatScreen : CanvasLayer
 
 		BuildEnemies();
 		BuildMembers();
-		foreach ((RowButton command, Button button) in _commandButtons)
+		BuildList(GetNode<GridContainer>("ListPanel/ListGrid"));
+		foreach ((CombatCommand command, Button button) in _commandButtons)
 			button.Pressed += () => OnCommandPressed(command);
 
 		_commands.Visible = false;
+		_listPanel.Visible = false;
 		_resultLabel.Visible = false;
 
 		if (DebugTools.Instance != null)
@@ -205,6 +220,9 @@ public partial class CombatScreen : CanvasLayer
 		RefreshEnemies();
 		RefreshMembers();
 		RefreshLog();
+
+		if (_phase == Phase.Ordering)
+			RefreshList();
 
 		if (_phase == Phase.Result)
 			ShowPage(keepPage: true);
@@ -257,16 +275,13 @@ public partial class CombatScreen : CanvasLayer
 				break;
 			case Phase.Ordering when cancel:
 				if (_entry.Back())
-				{
-					// The row has no lists yet: a step back that lands on one goes on to the commands.
-					while (_entry.Step is OrderStep.SkillList or OrderStep.ItemList)
-						_entry.Back();
-
 					ShowOrderStep();
-				}
 				break;
 			case Phase.Ordering when (left || right) && _entry.Step == OrderStep.Command:
 				MoveCommandFocus(left ? Side.Left : Side.Right);
+				break;
+			case Phase.Ordering when _entry.Step is OrderStep.SkillList or OrderStep.ItemList:
+				MoveListFocus(left ? -1 : right ? 1 : 0, up ? -1 : down ? 1 : 0);
 				break;
 			case Phase.Ordering when (left || right) && _entry.Step == OrderStep.Target:
 				MoveTargetFocus(left ? Side.Left : Side.Right);
@@ -296,46 +311,49 @@ public partial class CombatScreen : CanvasLayer
 
 	private void Confirm()
 	{
-		if (_entry.Step == OrderStep.Command && FocusedCommand() is RowButton command)
-			Choose(command);
-		else if (_entry.Step == OrderStep.Target && FocusedEnemy() is CombatantId target)
-			ChooseTarget(target);
-	}
-
-	private void OnCommandPressed(RowButton command)
-	{
-		if (_phase == Phase.Ordering && _entry.Step == OrderStep.Command && CanChoose(command))
-			Choose(command);
-	}
-
-	private bool CanChoose(RowButton command) => command switch
-	{
-		RowButton.Attack => _entry.CanChoose(CombatCommand.Attack),
-		RowButton.Defend => _entry.CanChoose(CombatCommand.Defend),
-		RowButton.Flee => _entry.CanChoose(CombatCommand.Flee),
-		RowButton.Focus => _entry.Skills[0].CanChoose,
-		_ => _entry.Skills[1].CanChoose
-	};
-
-	private void Choose(RowButton command)
-	{
-		switch (command)
+		switch (_entry.Step)
 		{
-			case RowButton.Attack:
-				_entry.Choose(CombatCommand.Attack);
+			case OrderStep.Command when FocusedCommand() is CombatCommand command:
+				Choose(command);
 				break;
-			case RowButton.Defend:
-				_entry.Choose(CombatCommand.Defend);
+			case OrderStep.SkillList or OrderStep.ItemList when FocusedEntry() is int entry:
+				ChooseEntry(entry);
 				break;
-			case RowButton.Flee:
-				_entry.Choose(CombatCommand.Flee);
-				break;
-			default:
-				_entry.Choose(CombatCommand.Skills);
-				_entry.ChooseSkill(command == RowButton.Focus ? 0 : 1);
+			case OrderStep.Target when FocusedTarget() is CombatantId target:
+				ChooseTarget(target);
 				break;
 		}
+	}
 
+	private void OnCommandPressed(CombatCommand command)
+	{
+		if (_phase == Phase.Ordering && _entry.Step == OrderStep.Command && _entry.CanChoose(command))
+			Choose(command);
+	}
+
+	private void Choose(CombatCommand command)
+	{
+		_entry.Choose(command);
+		_chosenEntry = -1;
+		AfterAChoice();
+	}
+
+	private void OnEntryPressed(int index)
+	{
+		IReadOnlyList<(string Text, bool CanChoose)> entries = ListEntries();
+
+		if (_phase == Phase.Ordering && index < entries.Count && entries[index].CanChoose)
+			ChooseEntry(index);
+	}
+
+	private void ChooseEntry(int index)
+	{
+		if (_entry.Step == OrderStep.SkillList)
+			_entry.ChooseSkill(index);
+		else
+			_entry.ChooseItem(index);
+
+		_chosenEntry = index;
 		AfterAChoice();
 	}
 
@@ -354,26 +372,41 @@ public partial class CombatScreen : CanvasLayer
 			ShowOrderStep();
 	}
 
-	/// <summary>Shows the step the orders are at: the menu for a command, the enemies for a target.</summary>
+	/// <summary>
+	/// Shows the step the orders are at: the row for a command, the grid where the log was
+	/// for a list, the enemies or the members for a target.
+	/// </summary>
 	private void ShowOrderStep()
 	{
+		bool listing = _entry.Step is OrderStep.SkillList or OrderStep.ItemList;
 		_commands.Visible = _entry.Step == OrderStep.Command;
+		_listPanel.Visible = listing;
+		_logPanel.Visible = !listing;
 		RefreshMembers();
 		LinkCommands();
+		RefreshList();
 		LinkTargets();
 
 		if (DebugTools.Instance?.IsOpen == true)
 			return;
 
-		if (_entry.Step == OrderStep.Command)
-			_commandButtons[RowButton.Attack].GrabFocus();
-		else if (_entry.Step == OrderStep.Target)
-			EnemyButton(_entry.Foes[0]).GrabFocus();
+		switch (_entry.Step)
+		{
+			case OrderStep.Command:
+				_commandButtons[CombatCommand.Attack].GrabFocus();
+				break;
+			case OrderStep.SkillList or OrderStep.ItemList:
+				FocusEntry();
+				break;
+			case OrderStep.Target:
+				TargetButton(_entry.Targets[0]).GrabFocus();
+				break;
+		}
 	}
 
 	private void MoveCommandFocus(Side side)
 	{
-		Button current = FocusedCommand() is RowButton focused ? _commandButtons[focused] : _commandButtons[RowButton.Attack];
+		Button current = FocusedCommand() is CombatCommand focused ? _commandButtons[focused] : _commandButtons[CombatCommand.Attack];
 
 		if (GetViewport().GuiGetFocusOwner() != current)
 			current.GrabFocus();
@@ -381,11 +414,11 @@ public partial class CombatScreen : CanvasLayer
 		current.FindValidFocusNeighbor(side)?.GrabFocus();
 	}
 
-	private RowButton? FocusedCommand()
+	private CombatCommand? FocusedCommand()
 	{
 		Control owner = GetViewport().GuiGetFocusOwner();
 
-		foreach ((RowButton command, Button button) in _commandButtons)
+		foreach ((CombatCommand command, Button button) in _commandButtons)
 		{
 			if (button == owner)
 				return command;
@@ -405,9 +438,9 @@ public partial class CombatScreen : CanvasLayer
 
 		List<Button> open = new();
 
-		foreach ((RowButton command, Button button) in _commandButtons)
+		foreach ((CombatCommand command, Button button) in _commandButtons)
 		{
-			bool canChoose = CanChoose(command);
+			bool canChoose = _entry.CanChoose(command);
 			button.Disabled = !canChoose;
 			button.FocusMode = canChoose ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;
 
@@ -428,9 +461,148 @@ public partial class CombatScreen : CanvasLayer
 		}
 	}
 
+	// --- The lists ---
+
+	/// <summary>The entries of the list being chosen from, as their text and whether each can be chosen. Empty outside a list.</summary>
+	private IReadOnlyList<(string Text, bool CanChoose)> ListEntries() => _entry?.Step switch
+	{
+		OrderStep.SkillList => _entry.Skills.Select(entry => (SkillText(entry), entry.CanChoose)).ToArray(),
+		OrderStep.ItemList => _entry.Items
+			.Select(entry => (TextTemplate.Fill(Tr("ui.combat.item_entry"), ("item", Tr(entry.Item.NameKey)), ("count", entry.Left)), entry.CanChoose))
+			.ToArray(),
+		_ => Array.Empty<(string, bool)>()
+	};
+
+	private string SkillText(SkillEntry entry) => entry.Kind switch
+	{
+		SkillEntryKind.Focus => Tr("ui.combat.focus"),
+		SkillEntryKind.Meditate => Tr("ui.combat.meditate"),
+		_ => TextTemplate.Fill(Tr("ui.combat.skill_entry"), ("skill", Tr(entry.Skill.NameKey)), ("cost", entry.Skill.ManaCost))
+	};
+
+	private void BuildList(GridContainer grid)
+	{
+		for (int index = 0; index < ListSlots; index++)
+		{
+			int slot = index;
+
+			// Built in code, so it does not translate itself, like the enemies' buttons.
+			var button = new Button
+			{
+				AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
+				FocusMode = Control.FocusModeEnum.None,
+				SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+				Alignment = HorizontalAlignment.Left,
+				ClipText = true
+			};
+			button.Pressed += () => OnEntryPressed(slot);
+			grid.AddChild(button);
+			_listButtons.Add(button);
+		}
+	}
+
+	/// <summary>Fills the grid with the list's entries, disabling in place those that cannot be chosen.</summary>
+	private void RefreshList()
+	{
+		IReadOnlyList<(string Text, bool CanChoose)> entries = ListEntries();
+
+		if (entries.Count > ListSlots)
+			GD.PushWarning($"The list has {entries.Count} entries, and the screen shows {ListSlots}.");
+
+		for (int index = 0; index < ListSlots; index++)
+		{
+			Button button = _listButtons[index];
+			bool shown = index < entries.Count;
+			bool canChoose = shown && entries[index].CanChoose;
+
+			button.Visible = shown;
+			button.Text = shown ? entries[index].Text : "";
+			button.Disabled = !canChoose;
+			button.FocusMode = canChoose ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;
+
+			// The screen moves the focus in the grid itself (MoveListFocus).
+			NodePath self = button.GetPath();
+			button.FocusNeighborLeft = self;
+			button.FocusNeighborRight = self;
+			button.FocusNeighborTop = self;
+			button.FocusNeighborBottom = self;
+			button.FocusNext = self;
+			button.FocusPrevious = self;
+		}
+	}
+
+	/// <summary>Gives the focus to the entry last chosen, coming back from its target, or else to the first that can be chosen.</summary>
+	private void FocusEntry()
+	{
+		IReadOnlyList<(string Text, bool CanChoose)> entries = ListEntries();
+		int shown = Math.Min(entries.Count, ListSlots);
+
+		if (_chosenEntry >= 0 && _chosenEntry < shown && entries[_chosenEntry].CanChoose)
+		{
+			_listButtons[_chosenEntry].GrabFocus();
+			return;
+		}
+
+		for (int index = 0; index < shown; index++)
+		{
+			if (entries[index].CanChoose)
+			{
+				_listButtons[index].GrabFocus();
+				return;
+			}
+		}
+	}
+
+	/// <summary>
+	/// Moves the focus one place in the grid, round its row or its column, passing over the
+	/// entries that cannot be chosen. If none can along the way, it stays.
+	/// </summary>
+	private void MoveListFocus(int columns, int rows)
+	{
+		IReadOnlyList<(string Text, bool CanChoose)> entries = ListEntries();
+		int shown = Math.Min(entries.Count, ListSlots);
+
+		if (FocusedEntry() is not int current)
+		{
+			FocusEntry();
+			return;
+		}
+
+		int rowCount = (shown + ListColumns - 1) / ListColumns;
+		int column = current % ListColumns;
+		int row = current / ListColumns;
+		int steps = columns != 0 ? ListColumns : rowCount;
+
+		for (int step = 1; step < steps; step++)
+		{
+			if (columns != 0)
+				column = (column + columns + ListColumns) % ListColumns;
+			else
+				row = (row + rows + rowCount) % rowCount;
+
+			int index = row * ListColumns + column;
+
+			if (index < shown && entries[index].CanChoose)
+			{
+				_listButtons[index].GrabFocus();
+				return;
+			}
+		}
+	}
+
+	private int? FocusedEntry()
+	{
+		int index = _listButtons.IndexOf(GetViewport().GuiGetFocusOwner() as Button);
+		return index >= 0 && index < ListEntries().Count ? index : null;
+	}
+
+	// --- Targets ---
+
+	private Button TargetButton(CombatantId id) => id.Side == CombatSide.Enemy ? EnemyButton(id) : MemberButton(id);
+
 	private void MoveTargetFocus(Side side)
 	{
-		Button current = FocusedEnemy() is CombatantId focused ? EnemyButton(focused) : EnemyButton(_entry.Foes[0]);
+		Button current = FocusedTarget() is CombatantId focused ? TargetButton(focused) : TargetButton(_entry.Targets[0]);
 
 		if (GetViewport().GuiGetFocusOwner() != current)
 			current.GrabFocus();
@@ -438,39 +610,47 @@ public partial class CombatScreen : CanvasLayer
 		current.FindValidFocusNeighbor(side)?.GrabFocus();
 	}
 
-	private CombatantId? FocusedEnemy()
+	private CombatantId? FocusedTarget()
 	{
 		Control owner = GetViewport().GuiGetFocusOwner();
-
-		for (int position = 0; position < _enemies.GetChildCount(); position++)
-		{
-			if (_enemies.GetChild(position) == owner && _entry.Foes.Contains(CombatantId.Enemy(position)))
-				return CombatantId.Enemy(position);
-		}
-
-		return null;
+		return _entry.Targets.Where(target => TargetButton(target) == owner).Select(target => (CombatantId?)target).FirstOrDefault();
 	}
 
 	/// <summary>
-	/// Makes the standing enemies a row the focus goes round, and the rest unreachable.
+	/// Makes the targets that can be chosen a row the focus goes round, on the side being
+	/// chosen from, and every other button of either side unreachable, the mouse included.
 	/// </summary>
 	private void LinkTargets()
 	{
-		IReadOnlyList<CombatantId> targets = _entry?.Foes ?? Array.Empty<CombatantId>();
-		bool choosing = _phase == Phase.Ordering && _entry.Step == OrderStep.Target;
+		bool choosing = _phase == Phase.Ordering && _entry?.Step == OrderStep.Target;
+		IReadOnlyList<CombatantId> none = Array.Empty<CombatantId>();
 
-		for (int position = 0; position < _enemies.GetChildCount(); position++)
+		LinkSide(_enemies, CombatSide.Enemy, choosing && _entry.TargetSide == CombatSide.Enemy ? _entry.Targets : none);
+		LinkSide(_members, CombatSide.Party, choosing && _entry.TargetSide == CombatSide.Party ? _entry.Targets : none);
+	}
+
+	private void LinkSide(HBoxContainer row, CombatSide side, IReadOnlyList<CombatantId> targets)
+	{
+		List<CombatantId> reachable = targets.ToList();
+
+		for (int position = 0; position < row.GetChildCount(); position++)
 		{
-			Button button = _enemies.GetChild<Button>(position);
-			int index = targets.ToList().IndexOf(CombatantId.Enemy(position));
-			button.FocusMode = choosing && index >= 0 ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;
+			Button button = row.GetChild<Button>(position);
+			int index = reachable.IndexOf(new CombatantId(side, position));
+			bool canChoose = index >= 0;
+			button.FocusMode = canChoose ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;
+			button.MouseFilter = canChoose ? Control.MouseFilterEnum.Stop : Control.MouseFilterEnum.Ignore;
 
-			if (index < 0)
+			// The members look like a band, and like buttons only while one of them is chosen.
+			if (side == CombatSide.Party)
+				button.Flat = !canChoose;
+
+			if (!canChoose)
 				continue;
 
 			NodePath self = button.GetPath();
-			button.FocusNeighborLeft = EnemyButton(targets[(index - 1 + targets.Count) % targets.Count]).GetPath();
-			button.FocusNeighborRight = EnemyButton(targets[(index + 1) % targets.Count]).GetPath();
+			button.FocusNeighborLeft = TargetButton(reachable[(index - 1 + reachable.Count) % reachable.Count]).GetPath();
+			button.FocusNeighborRight = TargetButton(reachable[(index + 1) % reachable.Count]).GetPath();
 			button.FocusNeighborTop = self;
 			button.FocusNeighborBottom = self;
 			button.FocusNext = self;
@@ -483,6 +663,8 @@ public partial class CombatScreen : CanvasLayer
 	private void Play()
 	{
 		_commands.Visible = false;
+		_listPanel.Visible = false;
+		_logPanel.Visible = true;
 		_phase = Phase.Playing;
 		GetViewport().GuiReleaseFocus();
 		LinkTargets();
@@ -539,6 +721,14 @@ public partial class CombatScreen : CanvasLayer
 		{
 			case AttackResolved attack:
 				(attack.Target.Side == CombatSide.Party ? _partyHealth : _enemyHealth)[attack.Target.Position] = attack.HealthAfter;
+
+				// With the hit that downs them, not a line later: going down loses the focus and drains the mana.
+				if (attack.Target.Side == CombatSide.Party && attack.HealthAfter == 0)
+				{
+					_partyFocus[attack.Target.Position] = 0;
+					_partyMana[attack.Target.Position] = 0;
+				}
+
 				break;
 			case Meditated meditated:
 				_partyMana[meditated.Member.Position] = meditated.ManaAfter;
@@ -554,9 +744,6 @@ public partial class CombatScreen : CanvasLayer
 				break;
 			case Focused focused:
 				_partyFocus[focused.Member.Position] = focused.Rounds;
-				break;
-			case CombatantDowned downed when downed.Combatant.Side == CombatSide.Party:
-				_partyFocus[downed.Combatant.Position] = 0;
 				break;
 		}
 
@@ -633,6 +820,7 @@ public partial class CombatScreen : CanvasLayer
 			{
 				AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
 				FocusMode = Control.FocusModeEnum.None,
+				MouseFilter = Control.MouseFilterEnum.Ignore,
 				SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
 			};
 			button.Pressed += () => OnEnemyPressed(id);
@@ -644,25 +832,42 @@ public partial class CombatScreen : CanvasLayer
 
 	private void OnEnemyPressed(CombatantId id)
 	{
-		if (_phase == Phase.Ordering && _entry.Step == OrderStep.Target && _entry.Foes.Contains(id))
+		if (_phase == Phase.Ordering && _entry.Step == OrderStep.Target && _entry.TargetSide == CombatSide.Enemy && _entry.Targets.Contains(id))
+			ChooseTarget(id);
+	}
+
+	private void OnMemberPressed(CombatantId id)
+	{
+		if (_phase == Phase.Ordering && _entry.Step == OrderStep.Target && _entry.TargetSide == CombatSide.Party && _entry.Targets.Contains(id))
 			ChooseTarget(id);
 	}
 
 	private void BuildMembers()
 	{
-		foreach (CombatantSetup _ in _lineup.Party)
+		for (int position = 0; position < _lineup.Party.Count; position++)
 		{
-			_members.AddChild(new Label
+			var id = CombatantId.Party(position);
+
+			// A button, for an order aimed at an ally; flat, and out of the focus's and the mouse's reach, the rest of the time.
+			var button = new Button
 			{
 				AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
+				FocusMode = Control.FocusModeEnum.None,
+				MouseFilter = Control.MouseFilterEnum.Ignore,
+				Flat = true,
+				Alignment = HorizontalAlignment.Left,
 				SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
-			});
+			};
+			button.Pressed += () => OnMemberPressed(id);
+			_members.AddChild(button);
 		}
 
 		RefreshMembers();
 	}
 
 	private Button EnemyButton(CombatantId id) => _enemies.GetChild<Button>(id.Position);
+
+	private Button MemberButton(CombatantId id) => _members.GetChild<Button>(id.Position);
 
 	private void RefreshEnemies()
 	{
@@ -683,7 +888,7 @@ public partial class CombatScreen : CanvasLayer
 		for (int position = 0; position < _lineup.Party.Count; position++)
 		{
 			var id = CombatantId.Party(position);
-			Label label = _members.GetChild<Label>(position);
+			Button button = MemberButton(id);
 			CombatantSetup member = _lineup.Party[position];
 			string marker = choosing == id ? "> " : "";
 
@@ -697,10 +902,10 @@ public partial class CombatScreen : CanvasLayer
 			if (_partyFocus[position] > 0)
 				lines.Add(TextTemplate.Fill(Tr("ui.combat.focused"), ("rounds", _partyFocus[position])));
 
-			label.Text = string.Join("\n", lines);
+			button.Text = string.Join("\n", lines);
 
 			// A member down is dimmed.
-			label.Modulate = _partyHealth[position] == 0 ? new Color(1, 1, 1, 0.4f) : Colors.White;
+			button.Modulate = _partyHealth[position] == 0 ? new Color(1, 1, 1, 0.4f) : Colors.White;
 		}
 	}
 
