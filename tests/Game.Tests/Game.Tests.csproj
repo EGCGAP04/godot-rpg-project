@@ -60,6 +60,10 @@
     <Compile Include="..\..\Game\Skills\SkillTarget.cs" Link="GameLogic\SkillTarget.cs" />
     <Compile Include="..\..\Game\Skills\EffectValues.cs" Link="GameLogic\EffectValues.cs" />
     <Compile Include="..\..\Game\Skills\SkillValues.cs" Link="GameLogic\SkillValues.cs" />
+    <Compile Include="..\..\Game\Items\ItemValues.cs" Link="GameLogic\ItemValues.cs" />
+    <Compile Include="..\..\Game\Items\ItemCatalogueValues.cs" Link="GameLogic\ItemCatalogueValues.cs" />
+    <Compile Include="..\..\Game\Items\InventorySnapshot.cs" Link="GameLogic\InventorySnapshot.cs" />
+    <Compile Include="..\..\Game\Items\InventoryState.cs" Link="GameLogic\InventoryState.cs" />
     <Compile Include="..\..\Game\Enemy\EnemySkillValues.cs" Link="GameLogic\EnemySkillValues.cs" />
     <Compile Include="..\..\Game\Enemy\EnemyValues.cs" Link="GameLogic\EnemyValues.cs" />
     <Compile Include="..\..\Game\Enemy\EncounterValues.cs" Link="GameLogic\EncounterValues.cs" />

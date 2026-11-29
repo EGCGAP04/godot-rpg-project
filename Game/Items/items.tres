@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="ItemCatalogue" format=3]
+
+[ext_resource type="Script" uid="uid://dljv56al74m5w" path="res://Items/ItemCatalogue.cs" id="1_catalogue"]
+[ext_resource type="Script" uid="uid://ojlrbrao8qal" path="res://Items/ItemData.cs" id="2_item"]
+[ext_resource type="Resource" path="res://Items/demo_potion.tres" id="3_potion"]
+
+[resource]
+script = ExtResource("1_catalogue")
+Items = Array[ExtResource("2_item")]([ExtResource("3_potion")])
