@@ -15,6 +15,8 @@ Game/ (res://)
 ├── Characters/      # The characters as resources, and the plain values the rules read
 ├── Stats/           # Stat formulas, growth with the level, experience curves and their tuning
 ├── Party/           # Who is in the party, and each character's progress in each world
+├── Skills/          # Skills and their effects, as resources and the plain values the rules read
+├── Items/           # Items, the catalogue, the starting inventory and the inventory per world
 ├── Combat/          # Turn-based combat system: turn order, actions
 ├── World/           # Exploration maps: tilemaps, collisions, transitions, things to talk to
 ├── Dialogue/        # Branching dialogue: the conversation files, their reader, runner and validator
@@ -26,7 +28,7 @@ Game/ (res://)
 │   ├── Fonts/        # Shared fonts used across the project
 │   ├── Scripts/      # Generic utilities, extensions, helper classes
 │   └── Theme/        # Global UI theme resources
-└── Autoloads/       # Global singletons (GameState, DecisionRegistry, Party)
+└── Autoloads/       # Global singletons (GameState, DecisionRegistry, Party, Inventory)
 ```
 
 `Shared/` holds anything that doesn't belong to a single feature. `Autoloads/` is kept separate since it's infrastructure, not a feature.
@@ -85,7 +87,7 @@ The flow is:
 1. `Enemy` (an `Area2D`) detects player contact and emits `CombatTriggered(enemy)`.
 2. The `WorldScene` re-emits it as `CombatRequested(enemy)`.
 3. `Main` (on `main.tscn`) handles it: it instances `combat_screen.tscn`, hands it the group of enemies the touched enemy carries, adds it as a child and sets `GetTree().Paused = true`.
-4. When the fight is over and the screen has faded out, `CombatScreen` emits `CombatFinished`, and `Main` reads what it left from its `Aftermath`. `Main` frees the enemy after a win (`DefeatsTheEnemy`), sends the player back to the spawn after a loss (`SendsThePlayerBack`), and after a flight does neither. Then it frees the overlay, unpauses, and only then writes the fight into the party and records it in the decision registry (see [After a fight](#after-a-fight) and [Fights](#fights) for why last).
+4. When the fight is over and the screen has faded out, `CombatScreen` emits `CombatFinished`, and `Main` reads what it left from its `Aftermath`. `Main` frees the enemy after a win (`DefeatsTheEnemy`), sends the player back to the spawn after a loss (`SendsThePlayerBack`), and after a flight does neither. Then it frees the overlay, unpauses, and only then writes the fight into the party, takes the items it spent out of the inventory, and records it in the decision registry (see [After a fight](#after-a-fight) and [Fights](#fights) for why last).
 
 `Main` is the coordinator because it is the only node that sees both the `Player` and the world — the `Player` is a **sibling** of the world scene, not a child of it. It holds a `WorldScene`, never a concrete world, so the same flow works in all three.
 
@@ -339,8 +341,10 @@ A conversation's table sits beside its JSON and is named after it. Every other t
 | The interface's text: `ui.<area>.<name>`, where the area is the screen or system it appears on | `ui` | `ui.combat.attack`, `ui.hud.world_and_cycle` |
 | A world's name, from the `World` enum in lowercase | `world` | `world.fantasy` |
 | An enemy's name, held by its `EnemyData` | `enemy` | `enemy.strong` |
+| A skill's name, held by its `SkillData` | `skill` | `skill.demo_spark` |
+| An item's name, held by its `ItemData` | `item` | `item.demo_potion` |
 
-A new kind of content, such as items or skills, gets a pair of tables of its own in `Localization/` (`item.en.po` and `item.es.po`). Those tables are what reserve the prefix: no conversation may take the name of a shared table, and there is no other list to keep up to date.
+A new kind of content gets a pair of tables of its own in `Localization/`, as skills and items did in #106 (`item.en.po` and `item.es.po`). Those tables are what reserve the prefix: no conversation may take the name of a shared table, and there is no other list to keep up to date.
 
 **Godot only uses the tables `project.godot` lists** under `internationalization/locale/translations`. Every new conversation adds two paths to that list, which is easy to forget, so the validator compares the list with the `.po` files on disk, both ways.
 
@@ -446,7 +450,7 @@ It holds exactly `fantasy` and `nightmare`; the Real world has no condition, sin
 
 With around a hundred endings planned, checking them by playing each through by hand is not viable, so the decision registry has tooling of its own (#75). It is small on purpose and grows with the game. It exists in debug builds only: the `DebugTools` autoload frees itself when `OS.IsDebugBuild()` is false, and `DebugTools.Instance` stays null. Confirming nothing of it reaches a release export waits for the export configuration.
 
-The logic is engine-free, as in the rest of the game. `DebugPreset` reads and checks a preset, `DebugArguments` reads the command line, `SnapshotShelf` keeps the snapshots of the registry and the party, `PartyEdits` forces a level and `DerivedStatsTable` lists the derived stats, all five covered by tests. `DebugTools`, `DebugOverlay` and `PartyPanel` are the nodes around them.
+The logic is engine-free, as in the rest of the game. `DebugPreset` reads and checks a preset, `DebugArguments` reads the command line, `SnapshotShelf` keeps the snapshots of the registry, the party and the inventory, `PartyEdits` forces a level and `DerivedStatsTable` lists the derived stats, all five covered by tests. `DebugTools`, `DebugOverlay`, `PartyPanel` and `InventoryPanel` are the nodes around them.
 
 ### The overlay
 
@@ -455,6 +459,7 @@ The logic is engine-free, as in the rest of the game. `DebugPreset` reads and ch
 - where the run is, and a jump to any world and cycle, with a warning when the flags keep that world closed tonight;
 - the language;
 - the party (see [The party panel](#the-party-panel));
+- the items of each world (see [The items panel](#the-items-panel));
 - every flag of the catalogue with its lifetime and a check box or a number, and its description as a tooltip;
 - the snapshots, with a name of their own or a number, each with Restore and Delete;
 - a button that resets the persistent flags;
@@ -477,9 +482,15 @@ The logic is engine-free, as in the rest of the game. `DebugPreset` reads and ch
 
 The panel follows the party's events, so a change made elsewhere shows in it, and what it changes shows on the status screen behind the overlay.
 
+### The items panel
+
+`Debug/InventoryPanel` is the overlay's items section (#106), built in code from the catalogue, so a new item shows without touching it. For a world chosen there, the current one first, it lists every item with its count and a button to add one and one to take one away. They go through `InventoryState.Add` and `Spend`, and a button is disabled where it would pass 0 or `MaximumCount`. The panel follows `ItemsChanged`, so a fight's spending and a restore show in it.
+
+It is the one way, for now, to give an item that is not in the starting inventory, the Real world's included, where none heals. A fight in the Real world leaves such an item out (see [From the party to the fight, and back](#from-the-party-to-the-fight-and-back)).
+
 ### Snapshots and the persistent flags
 
-A snapshot holds what a save slot will: `DecisionState.TakeSnapshot`'s cycle and run flags and fights, and `PartyState.TakeSnapshot`'s members and progress. The shelf keeps several in memory, each with a name or the lowest free number, and the world and cycle it was taken in; a name already on the shelf replaces that snapshot. **Restoring is one step over the two:** both halves are checked before either is applied, so a snapshot one of them refuses changes neither. **It brings back the flags, the fights and the party, not the world and cycle.** Jumping is a separate step, because a jump to another cycle resets the cycle flags, and a restore that also jumped would undo part of itself depending on the order of the two.
+A snapshot holds what a save slot will: `DecisionState.TakeSnapshot`'s cycle and run flags and fights, `PartyState.TakeSnapshot`'s members and progress, and `InventoryState.TakeSnapshot`'s three inventories. The shelf keeps several in memory, each with a name or the lowest free number, and the world and cycle it was taken in; a name already on the shelf replaces that snapshot. **Restoring is one step over the three:** every part is checked before any is applied, so a snapshot one of them refuses changes none. **It brings back the flags, the fights, the party and the items, not the world and cycle.** Jumping is a separate step, because a jump to another cycle resets the cycle flags, and a restore that also jumped would undo part of itself depending on the order of the two.
 
 Persistent flags are shared by every save slot, so nothing in a slot can bring them back to a clean slate. `DecisionState.ResetPersistent` does, leaving the slot's flags and the fights alone.
 
@@ -559,7 +570,7 @@ A resource's defaults are empty or zero, never one real entity's values. The edi
 
 What changes while playing is the exception: a resource is shared by everything that loads it, so it holds what an entity is and never its current HP. The party's levels, experience and health points live in the `Party` autoload. See *The Party*.
 
-A resource is a Godot type, so an engine-free class cannot take one. When plain logic needs a resource's numbers, the resource builds a plain value from them and the logic only ever sees that value: `Stats/StatTuning.cs` has a `ToValues()` that returns a `StatTuningValues`, which is what `StatFormulas` reads. See *Stat Formulas*. `Combat/CombatTuning.cs` does the same for combat's own numbers. A character does the same: `Characters/CharacterData.cs` builds a `CharacterValues`. See *Characters and Levels*.
+A resource is a Godot type, so an engine-free class cannot take one. When plain logic needs a resource's numbers, the resource builds a plain value from them and the logic only ever sees that value: `Stats/StatTuning.cs` has a `ToValues()` that returns a `StatTuningValues`, which is what `StatFormulas` reads. See *Stat Formulas*. `Combat/CombatTuning.cs` does the same for combat's own numbers. A character does the same: `Characters/CharacterData.cs` builds a `CharacterValues`. See *Characters and Levels*. So do skills and items, and an enemy's skills: see *Skills and Items*.
 
 ## Stat Formulas
 
@@ -622,7 +633,7 @@ A character is data: a `CharacterData` resource in `Game/Characters/`, authored 
 
 | File | What it is |
 |---|---|
-| `Characters/CharacterData` | The resource: an `Id`, a `NameKey`, a `RealAge`, and a `StatGrowth` for each world, held inside the same file as sub-resources. |
+| `Characters/CharacterData` | The resource: an `Id`, a `NameKey`, a `RealAge`, a `StatGrowth` for each world, held inside the same file as sub-resources, and a list of skills for each world (see *Skills and Items*). |
 | `Stats/StatGrowth` | The resource for one world: for each of the seven stats, its value at level 1 and what each level adds. |
 | `Characters/CharacterValues` | The same character as plain, checked values. What the engine-free rules read. |
 | `Stats/StatLine`, `Stats/StatGrowthValues` | One stat's line, and the seven lines of one character in one world. |
@@ -672,6 +683,7 @@ The six numbers (base, exponent and highest level, for each of the two worlds) a
 - **A misspelt stat is a mistake Godot hides:** it ignores a name the resource does not have, and the stat is 0. `CharacterDataTests` refuses any name under a world that `StatGrowth` does not export.
 - **`CharacterDataTests` reads every character's file as text** and rebuilds it as a `CharacterValues`, through the same checks the game applies. It also requires the id to be unique and to match the file's name.
 - **`ToValues()` cannot be unit-tested,** on either resource. That each hands every number to its own stat was checked with a headless run; check it again when a property is added.
+- **Each world has its list of skills,** `RealSkills`, `FantasySkills` and `NightmareSkills`, each skill a reference to its file, once at most in a list. `CharacterValues.SkillsIn(world)` gives one. **Nothing heals in the Real world,** so its list refuses a skill that heals, life steal included.
 - **A character written by hand has no `uid://`** until the editor saves the file, like a scene. The editor may also reorder the worlds inside the file and rename their ids, which changes nothing.
 
 The three characters in the folder (`demo_hero`, `demo_friend` and `demo_newcomer`) are **placeholders**, like M6's demo conversation: enough to build and test the party with. The placeholder protagonist starts the Fantasy world with the 20 HP and 4 attack that `PlayerStats` had, so the two enemies keep giving one win and one loss.
@@ -733,9 +745,9 @@ Being in the roster is not being in the party. The party starts with the protago
 The whole party fights, with its stats in the world the fight happens in, and **the party is not written while the fight is on**: the screen shows its own copy of the health, and the party is written once, at the end.
 
 1. When the fight is over, the screen builds its `CombatAftermath` and asks it for `PreviewAward`, and shows the result in pages: how it ended, the experience gained, a line for each member who reaches a level, and after a win a line for each who was down and gains nothing. `Combat/CombatResultPages` builds them, engine-free. A loss and a flight give nothing.
-2. Once the overlay is gone and the tree is unpaused, `Main.OnCombatFinished` calls the aftermath's `ApplyTo`, which writes each member's health and mana and then gives the experience to those standing; then it heals the whole party, and records the fight. The heal comes after the award so that a level reached is full too. Healing everyone after every fight is temporary: #107 gives each world its rules.
+2. Once the overlay is gone and the tree is unpaused, `Main.OnCombatFinished` calls the aftermath's `ApplyTo(party)`, which writes each member's health and mana and then gives the experience to those standing; then it heals the whole party, takes the items spent out of the inventory with `ApplyTo(inventory)`, and records the fight. The heal comes after the award so that a level reached is full too. Healing everyone after every fight is temporary: #107 gives each world its rules. The mana spent on skills does not carry from one fight to the next yet, for the same reason; the items spent do.
 
-All three come after unpausing for the reason [Fights](#fights) gives: an exception in a signal handler skips the rest of the handler, and anywhere earlier it would leave the game paused.
+All four come after unpausing for the reason [Fights](#fights) gives: an exception in a signal handler skips the rest of the handler, and anywhere earlier it would leave the game paused.
 
 ### The slot's snapshot
 
@@ -743,6 +755,66 @@ All three come after unpausing for the reason [Fights](#fights) gives: an except
 - **`Restore`** puts one back, and raises the events only for what changed. A character and world the snapshot does not mention go back to where they start, as a flag does in the registry.
 - **A restore is strict and atomic.** It refuses, and changes nothing, a snapshot the party could never hold: members that break a rule, a character outside the roster, the same character and world twice, a level outside the ones the character can have in that world, experience that already pays for the next level, or health points or mana points outside what the level gives. Loading a save made with other characters or other curves is M9's to decide.
 - **`CheckSnapshot` is that check without the restore,** on `PartyState` and on `DecisionState`. Whoever restores both as one step checks both first, as the debug tooling's shelf does: a restore cannot be undone.
+
+## Skills and Items
+
+A skill and an item are data, built in #106: a resource for each, authored as a `.tres` named after its id, and the plain checked value the rules read. Both are a target and a list of effects from a fixed set, because some will have several.
+
+| File | What it is |
+|---|---|
+| `Skills/EffectData`, `Skills/EffectValues`, `Skills/EffectKind` | One effect: its kind, its amount, how it grows with the level, and its life steal. A sub-resource inside the file of whatever has it. |
+| `Skills/SkillData`, `Skills/SkillValues`, `Skills/SkillTarget` | A skill: its id, its name, its mana cost, its target and its effects. |
+| `Enemy/EnemySkill`, `Enemy/EnemySkillValues` | One of an enemy's skills, with how often it chooses it. |
+| `Items/ItemData`, `Items/ItemValues` | An item: its id, its name, its target and its effects. |
+| `Items/ItemCatalogue`, `Items/ItemCatalogueValues`, `Items/items.tres` | Every item the game has. |
+| `Items/StartingInventory`, `Items/ItemStack`, `Items/starting_inventory.tres` | What the three inventories start with. |
+| `Items/InventoryState`, `Items/InventorySnapshot` | How many of each item each world holds, and what a save slot keeps of it. |
+| `Autoloads/Inventory` | The node around the inventory. |
+| `Combat/EffectAmounts` | How much an effect comes to: the base damage it hands the pipeline, a heal, a life steal. |
+
+### Effects
+
+| `Kind` | `Amount` | Grows with the level | Can steal life |
+|---|---|---|---|
+| `AttackDamage` | A percentage of the user's attack: 150 is 1.5 times | no | yes |
+| `FixedDamage` | The damage at level 1 | yes | yes |
+| `HealthShare` | A percentage of the target's most health, `HealMinimum` at least | no | no |
+| `FixedHealth` | The health at level 1 | yes | no |
+
+- **The amount is 1 or more,** and `None`, the kind's default, is refused: an effect nobody filled in is not taken for one.
+- **A fixed amount grows by a percentage of itself per level after the first,** `amount * (100 + PerLevelPercent * (level - 1)) / 100`. The level is the user's in the world of the fight (an age in the Real one), and an enemy's is 1. The other two kinds need a `PerLevelPercent` of 0.
+- **Life steal (`DrainPercent`) goes on a damage effect:** after each hit, the user gets back that share of the damage done, rounded down, with no minimum and never past their most. A heal needs it at 0. It is on the effect, not a separate one aimed at the user, so it works the same on a skill aimed at every enemy: each hit steals its own.
+- **Damage is left unrounded** for the pipeline, which rounds once. A focus raises `AttackDamage`, because the pipeline is handed the stats with the focus in them, and not `FixedDamage`. A heal is rounded down once and not capped by `EffectAmounts`: the runner stops it at the target's most.
+- **Heals roll nothing** and do not go through the pipeline. Damage goes through it as `ActionKind.Skill`, for a skill and for an item.
+
+### Skills
+
+- **`Id`** is a lowercase word, unique among the skills, the file is named after it, and **`NameKey`** is `skill.<Id>`, in `Localization/skill.*.po`.
+- **`ManaCost`** is 0 or more.
+- **`Target`** is named from the user's side, so one file serves a member and an enemy: `OneFoe`, one on the other side; `OneAlly`, one on the user's own side, the user included; `AllFoes`, everyone standing on the other side. `None`, the default, is refused.
+- **The effects agree with the target** (`EffectValues.CheckList`, shared with the items): one aimed at the other side only does damage, one aimed at an ally only heals. All of them go to every target, in order.
+- `SkillDataTests` reads every file in `Skills/` as text, rebuilds it, and refuses a property the resource does not have.
+
+**A character has a list of skills per world** (see [A character's file](#a-characters-file)). Focusing and meditating are not skills: the menu puts them first in the list, and the core keeps their orders of their own.
+
+**An enemy has a list of skills too,** each an `EnemySkill` with a skill and a `Weight` of 1 or more, and an `AttackWeight`. An enemy with no skills only attacks, and its `AttackWeight` must be 0: it chooses nothing, and rolls nothing for it, so no fight from before #106 rolls differently. One with skills needs an `AttackWeight` of 1 or more, so it always has something to choose, and the mana for each of them, since it comes into a fight at full. The weights of an enemy must fit an `int` together.
+
+### Items
+
+- **`Id`** and **`NameKey`** (`item.<Id>`, in `Localization/item.*.po`) follow the skills' rules, and so do the target and the effects. An item has no mana cost: what it costs is itself.
+- **An item does not grow with the level:** every effect's `PerLevelPercent` must be 0, so a potion heals the same whoever drinks it.
+- **The catalogue, `Items/items.tres`, lists every item once,** in order, as the roster does the characters; it is how the inventory knows which ids exist. `ItemDataTests` requires every file in `Items/` to be in it.
+- **The starting inventory, `Items/starting_inventory.tres`,** is three lists of `ItemStack` (an item and a count), one per world. Its `ToValues()` is an `InventorySnapshot`, checked as any. **It gives nothing that heals in the Real world,** and `ItemDataTests` holds it there.
+
+### The inventory
+
+**Each world has an inventory of its own,** with the same rules in all three. `InventoryState`, engine-free, keeps a count of every item of the catalogue in each world, from 0 to `MaximumCount` (99):
+
+- `CountOf(world, id)`; `Add(world, id, count)`, which stops at the most and answers how many went in; and `Spend(world, id, count)`, which throws `InvalidOperationException` and changes nothing when there are fewer. An unknown item or world throws `ArgumentException` everywhere, and a negative count is refused.
+- **`ItemsChanged(world)` fires only on a real change,** once everything the call changes has its value.
+- **The snapshot goes by world** (`InventorySnapshot`, a list of `WorldInventory`), because the worlds are not saved alike: entering the Nightmare will keep that world's inventory to give it back on a defeat (#107, M9). `TakeSnapshot()` takes the three, `TakeSnapshot(world)` one. **`Restore` replaces only the worlds the snapshot carries,** an item it leaves out going to 0, and is strict and atomic, as the party's is: `CheckSnapshot` refuses the whole snapshot before anything changes, and the event fires once for each world that changed, in the worlds' order.
+
+The `Inventory` autoload builds it in `_EnterTree` from the catalogue and the starting inventory, and re-emits the event as the signal `ItemsChanged(World world)`. It is registered after `Party` and before `DebugTools`, which reaches it for its snapshots. Outside code uses `Inventory.Instance.State`. Items come from the starting inventory and the debug overlay; from dialogue later. They are only used in a fight, for now.
 
 ## Combat Core
 
@@ -754,9 +826,11 @@ All three come after unpausing for the reason [Fights](#fights) gives: an except
 | `SeededCombatRandom` | The game's dice, over a `System.Random` built from a seed it reports in `Seed`. |
 | `CombatTuningValues`, `CombatTuning` | Combat's own tunable numbers, as a plain checked record and as the resource in `combat_tuning.tres`. |
 | `AttackResult`, `DamagePipeline` | One attack worked out: missed, evaded or hit, whether it was critical, and the damage. |
+| `EffectAmounts` | How much a skill's or an item's effect comes to (see *Skills and Items*). |
 | `CombatantId`, `CombatantSetup`, `Combatant` | Who is in a fight: a side and a position, what a combatant brings in, and what it has left while the fight lasts. |
 | `TurnOrder` | Who acts when in a round. |
 | `CombatOrder`, `CombatEvent` | What a member is told to do, and what happened, each as a record with one subtype per kind. |
+| `CarriedItem` | An item a fight carries, and how many. |
 | `CombatRunner` | The fight. |
 | `CombatLineup`, `CombatAftermath` | From the party to the fight, and back. |
 | `OrderEntry`, `CombatantNames`, `CombatLog`, `CombatResultPages` | What the screen shows: the menu's way through a round, the combatants' names, the log's lines and the result. |
@@ -773,7 +847,7 @@ All three come after unpausing for the reason [Fights](#fights) gives: an except
 
 ### The damage pipeline
 
-`DamagePipeline.Resolve(attacker, defender, kind, random, defending)` reads the two sides' `BaseStats` and changes nobody's health. `defending` has no default, so no caller can forget it. Its rolls, in order:
+`DamagePipeline.Resolve(attacker, defender, baseDamage, kind, random, defending)` reads the two sides' `BaseStats` and changes nobody's health. The base damage is handed in: an attack's is the attacker's `AttackDamage`, a skill's or an item's what its effect comes to (`EffectAmounts`). `defending` has no default, so no caller can forget it, and a `kind` that is neither `Attack` nor `Skill` is refused before the first roll. Its rolls, in order:
 
 | # | Roll | If it comes up | Otherwise |
 |---|---|---|---|
@@ -786,7 +860,7 @@ A miss takes one roll, an evaded attack two, a hit four. The damage of a hit is:
 
 ```
 factor = 1 + variation / 100 * (roll - 50) / 50
-damage = attack damage * factor
+damage = base damage * factor
          * critical damage / 100        (only when critical)
          * (1 - armor reduction / 100)
          * (1 - defend reduction / 100)  (only when defending)
@@ -811,12 +885,13 @@ damage = max(minimum damage, round down(damage))
 | `FocusRounds` | How many rounds a focus lasts, from the one after it | 1 or more | 3 |
 | `MeditatePercent` | The share of the most mana a meditation gives back, rounded down | 0 to 100 | 25 |
 | `MeditateMinimum` | The least mana a meditation gives back | 1 or more | 1 |
+| `HealMinimum` | The least a heal of a share of the most health gives | 1 or more | 1 |
 
-They are in `Combat/combat_tuning.tres`, a `CombatTuning` resource whose `ToValues()` builds the record, as `StatTuning` does. A record nobody filled in is all zeros and is refused by the minimum. A value of 0 can be real (a variation of 0 turns it off), so an editor save could drop its line in silence; `CombatTuningTests` requires the file to write every value. The five numbers of the actions are whole, so the raised attack and the mana got back come out exact. The tests of the rules use `TestTuning.Combat()`, which takes a default for each.
+They are in `Combat/combat_tuning.tres`, a `CombatTuning` resource whose `ToValues()` builds the record, as `StatTuning` does. A record nobody filled in is all zeros and is refused by the minimum. A value of 0 can be real (a variation of 0 turns it off), so an editor save could drop its line in silence; `CombatTuningTests` requires the file to write every value. The six numbers of the actions and the heals are whole, so the raised attack and the mana got back come out exact. The tests of the rules use `TestTuning.Combat()`, which takes a default for each.
 
 ### Combatants and the turn order
 
-A `CombatantSetup` is what comes into a fight: the key of a name, the stats, and the health and mana left, each from 0 to the stats' own maximum. Inside the fight it is a `Combatant` with a `CombatantId`, its side (`Party` or `Enemy`) and its position on that side from 0. A combatant is down at 0 health. Anyone may read one; what changes it is `internal`, for the runner.
+A `CombatantSetup` is what comes into a fight: the key of a name, the stats, the health and mana left, each from 0 to the stats' own maximum, the level a fixed amount grows with, and the skills it can use, none twice. `CombatantSetup.ForEnemy` sets an enemy up at full and at level 1, with its skills and how often it chooses each (`AttackWeight`, `Choices`); anyone else chooses nothing. Inside the fight it is a `Combatant` with a `CombatantId`, its side (`Party` or `Enemy`) and its position on that side from 0. A combatant is down at 0 health. Anyone may read one; what changes it is `internal`, for the runner.
 
 `TurnOrder.For` orders everyone standing by agility, highest first. Those who tie are listed the party first and then the enemies, by position, and one is picked among those left until one remains: **a tie of `k` takes `k - 1` index rolls,** over `k`, `k - 1`… down to 2, with ties settled from the highest agility down.
 
@@ -830,24 +905,26 @@ A `CombatantSetup` is what comes into a fight: the key of a name, the stats, and
 | `EnemyAttackPending` | The damage taken from `PendingAttack` | `AnswerEnemyAttack(damageTaken)` |
 | `Finished` | Nothing: `Result` is `Won`, `Lost` or `Fled` | |
 
-`Start(party, enemies, canFlee, formulas, tuning, random)` begins it; `canFlee` has no default, and the screen passes the group's `!CannotFlee`. A round takes its orders in advance, works out the turn order once, and plays each turn in it:
+`Start(party, enemies, items, canFlee, formulas, tuning, random)` begins it. `items` are the items the fight carries, each once and with 1 or more (`CarriedItem`), and `canFlee` has no default either; the screen passes the lineup's items and the group's `!CannotFlee`. A round takes its orders in advance, works out the turn order once, and plays each turn in it:
 
 - **A member** does what they were ordered, on their turn:
   - **attack** the ordered target; if that target went down earlier in the round, the attack moves to another standing enemy by an index roll;
   - **defend:** they are protected from the round's start, not from their turn, so an enemy faster than them is no reason to defend in vain. A `Defended` comes right after `RoundStarted`, for each in the party's order, and their own turn passes with nothing;
   - **focus:** their attack is raised by `FocusAttackPercent`, rounded down, for the `FocusRounds` rounds after this one. The pipeline gets a copy of their stats with the attack raised, so the critical damage sees it too. Focusing again starts the count again, and going down loses it. `FocusRoundsLeft(id)` says how many are left;
-  - **meditate:** they get back `MeditatePercent` of their most mana, at least `MeditateMinimum` and never past the most. Only a member below their most can be ordered to (`CanMeditate`): nothing takes mana away during a round, so one ordered at the most would always be wasted.
+  - **meditate:** they get back `MeditatePercent` of their most mana, at least `MeditateMinimum` and never past the most. Only a member below their most can be ordered to (`CanMeditate`): nothing takes mana away during a round, so one ordered at the most would always be wasted;
+  - **use a skill** they have in the fight, paying its mana on their turn (`SkillUsed`, with the mana after). They cannot be ordered to without it (`CanUseSkill`): nothing takes mana away during a round. Each target then takes the skill's effects in order: a hit (`AttackResolved`) through the pipeline as `ActionKind.Skill`, followed by its life steal (`Drained`) before the target goes down, so the hit that ends a fight steals too; a heal (`Healed`), which stops at the most, and on someone already there heals 0 and is spent. A target that goes down takes none of the effects left, and the next one takes them. One aimed at an enemy who went down moves to another standing enemy by an index roll, as an attack does; one aimed at an ally who went down moves to the ally most hurt by percentage, compared exactly, the earlier in the party's order on a tie, with no roll;
+  - **use an item** the fight carries, spending it on their turn (`ItemUsed`, with how many are left); its effects apply as a skill's. **An item whose target went down before the turn is not used** (`ItemUnused`): it is not spent and does not move. The orders of a round cannot ask for more of an item than there are, so two members cannot both be given the last one. `Items` says what is left of each, and `ItemsSpent` what the fight spent.
 - **Fleeing is the whole party's,** a `FleeOrder` that is the round's only order, given from any member's menu, and only where `CanFlee`. The round starts as any other, and before any turn one roll is made against `StatFormulas.EscapeRate`, over those standing on each side. If it comes up the fight ends, `Fled`, and nobody acts; if not, the members' turns pass with nothing, and the enemies act.
-- **An enemy** picks its target by an index roll among the standing members, the attack is worked out, and the runner stops. Enemies only attack, for now.
+- **An enemy** with skills first chooses what to do, by one index roll over the weights of its attack and of the skills it can choose: those it has the mana for, leaving out a heal when everyone standing on its side is at their most. Its attack always stays. An enemy with none attacks, and rolls nothing for the choice. **Attacking,** it picks its target by an index roll among the standing members, the attack is worked out, and the runner stops. **Using a skill,** it pays and aims as a member does, with no ordered target: one member by an index roll, the whole party in its order, or its own side's most hurt. Each damage it does to a member is a stop of its own, one for each effect on each member, answered as an attack is, and its life steal comes from the damage answered. Its heals apply without stopping. Enemies use no items.
 - **Whoever went down before its turn loses it.** The fight ends the moment a whole side is down, and nobody after that acts.
 
-Defending, focusing and meditating roll nothing. The flee's roll is the only one an order other than an attack makes, and it comes after the turn order's, so every round starts with the same rolls.
+Defending, focusing, meditating and heals roll nothing. Besides the pipeline's own for each hit, a skill or an attack aimed at an enemy who went down rolls for another, an enemy with skills rolls its choice, and an enemy's attack or skill on one member rolls the member. The flee's roll comes after the turn order's and before any turn, so every round starts with the same rolls.
 
-**An enemy's attack is a step, not a result.** The runner stops on every one, the ones that miss included, so the stop is always the same. `PendingAttack` carries the attacker, the target and the `AttackResult`, with armor, and the target's defence if they defend, already taken out of its damage. The driver answers with the damage that was taken, and that number comes out of the target's health as it is, without going through armor again. Today the answer is `PendingAttack.Result.Damage`. A fight where the player dodges in real time answers with what got through, and nothing in the runner changes for it.
+**An enemy's attack is a step, not a result.** The runner stops on every one, the ones that miss included, so the stop is always the same, and on every hit of an enemy's skill on a member. `PendingAttack` carries the attacker, the target, the `AttackResult`, with armor, and the target's defence if they defend, already taken out of its damage, and the skill it comes from (`SkillId`, null for an attack), so a dodging scene knows what comes. A skill stopped this way goes on, after the answer, from where it stopped. The driver answers with the damage that was taken, and that number comes out of the target's health as it is, without going through armor again. Today the answer is `PendingAttack.Result.Damage`. A fight where the player dodges in real time answers with what got through, and nothing in the runner changes for it.
 
-**What happened is a list, not a step.** `TakeEvents()` hands over the events since the last call, in order, and forgets them: `RoundStarted` with the turn order, `Defended`, `EscapeAttempted`, `Focused` with the rounds it lasts, `Meditated` with the mana got back and the mana after, `AttackResolved` with the health after, `CombatantDowned` and `FightEnded`. The driver takes them whenever the runner stops and shows them at its own pace. On an enemy's attack, `AttackResolved` carries both the pipeline's result and the damage that was answered, which need not match. **Each event that changes a number carries the value it leaves,** so a driver showing them later copies it instead of working it out again.
+**What happened is a list, not a step.** `TakeEvents()` hands over the events since the last call, in order, and forgets them: `RoundStarted` with the turn order, `Defended`, `EscapeAttempted`, `Focused` with the rounds it lasts, `Meditated` with the mana got back and the mana after, `SkillUsed` with the mana after, `ItemUsed` with how many are left, `ItemUnused`, `AttackResolved` and `Healed` with the target's health after, `Drained` with the user's, `CombatantDowned` and `FightEnded`. The driver takes them whenever the runner stops and shows them at its own pace. On an enemy's attack, `AttackResolved` carries both the pipeline's result and the damage that was answered, which need not match. **Each event that changes a number carries the value it leaves,** so a driver showing them later copies it instead of working it out again.
 
-**Orders that do not fit are refused** with `ArgumentException`, before anything changes or is rolled: one missing, one for somebody who is down or is not a member, two for the same member, a kind the fight does not know, an attack on someone who is not an enemy or is already down, a meditation by someone who cannot, a flee in a fight that cannot be fled, and a flee that does not come alone. With a flee, nobody else needs an order. The core refuses exactly what the menu does not offer. Calling a method at the wrong step throws `InvalidOperationException`.
+**Orders that do not fit are refused** with `ArgumentException`, before anything changes or is rolled: one missing, one for somebody who is down or is not a member, two for the same member, a kind the fight does not know, an attack on someone who is not an enemy or is already down, a meditation by someone who cannot, a skill the member does not have or has not the mana for, an item the fight does not carry, a skill's or an item's target that is not of its kind or is down, more of an item than there are, a flee in a fight that cannot be fled, and a flee that does not come alone. With a flee, nobody else needs an order. The core refuses exactly what the menu does not offer. Calling a method at the wrong step throws `InvalidOperationException`.
 
 - **A new action is a new record under `CombatOrder`,** and a new kind of event one under `CombatEvent`, so no signature changes for it.
 - **The party has from one to four members and there is at least one enemy,** with someone standing on each side. How many enemies fit on screen is not the runner's to decide.
@@ -855,9 +932,9 @@ Defending, focusing and meditating roll nothing. The flee's roll is the only one
 
 ### From the party to the fight, and back
 
-**`CombatLineup.For(party, world, encounter)`** says who goes in: the members in the party's order, with their stats in the world and the health and mana they have left, and the group's enemies at full. A member with no health left comes in down. It remembers which character stands in each of the party's positions (`MemberIds`, `MemberAt`), and changes nothing in the party.
+**`CombatLineup.For(party, inventory, world, encounter)`** says who goes in: the members in the party's order, with their stats, level and skills in the world and the health and mana they have left, the group's enemies at full, and the items: every one the world's inventory has 1 or more of, in the catalogue's order. **Nothing heals in the Real world,** so a fight there carries no item that heals, life steal included, whatever the inventory holds. A member with no health left comes in down. It remembers which character stands in each of the party's positions (`MemberIds`, `MemberAt`), and changes nothing in the party or the inventory.
 
-**`CombatAftermath.Of(lineup, runner)`** reads a finished fight against its lineup, and refuses a fight that is not over or a runner whose sides are not the lineup's:
+**`CombatAftermath.Of(lineup, runner)`** reads a finished fight against its lineup, and refuses a fight that is not over or a runner whose sides or items are not the lineup's:
 
 - **A member standing leaves with the health and mana they had left.**
 - **A member who went down leaves with 1 health point and 1 mana point,** or 0 mana where their most is 0, whatever they had before: going down drains the mana too. They get none of the experience.
@@ -867,21 +944,25 @@ Defending, focusing and meditating roll nothing. The flee's roll is the only one
 
 `ApplyTo(party)` writes it: each member's health and mana first, since a level reached does not heal, then the experience for those standing. `PreviewAward(party)` is that award without writing it, for the screen to announce. The party should not change while a fight is on, but the debug overlay can open over one and dismiss a member; such a member still has their health written, and is left out of the award instead of making it fail.
 
+`ApplyTo(inventory)` takes `ItemsSpent` out of the fight's world, **however the fight ended:** spent is spent. The debug overlay can take items away during a fight too, so one with fewer left than were spent goes to 0 instead of failing. `Main` calls it after the party's heal and before the history, which stays last.
+
 ### The menu and the text
 
-**`OrderEntry`** walks the menu for one round, over the runner's `MembersToOrder` and the enemies standing:
+**`OrderEntry`** walks the menu for one round. `OrderEntry.For(runner)` builds it from a runner waiting for orders: each member's skills with whether `CanUseSkill` lets them, `CanMeditate`, the enemies standing, the items and `CanFlee`.
 
 | Step | The screen shows | `confirm` | `cancel` |
 |---|---|---|---|
-| `Command` | The five commands, `CombatCommand` | `Choose(command)`: *Attack* goes to the target; *Defend*, *Focus* and *Meditate* are the member's order, and the next member chooses; *Flee* forgets the orders given and completes the round alone | `Back()`: the member before, whose order is forgotten, on their target if it was an attack and on their command if not; on the first member, nothing |
-| `Target` | The enemies standing | `ChooseTarget(id)`, to the next member's command | `Back()`: the same member's command |
+| `Command` | The five commands, `CombatCommand`: *Attack*, *Skills*, *Items*, *Defend*, *Flee* | `Choose(command)`: *Attack* goes to the target; *Skills* and *Items* open their lists; *Defend* is the member's order, and the next member chooses; *Flee* forgets the orders given and completes the round alone | `Back()`: the member before, whose order is forgotten, on the last step of that order (its target if it had one, its list if it came from one, its command if not); on the first member, nothing |
+| `SkillList` | `Skills`: focusing, meditating, then the member's skills | `ChooseSkill(index)`: one aimed at one combatant goes to the target; focusing, meditating and one aimed at every enemy are the order | `Back()`: the same member's command |
+| `ItemList` | `Items`: the fight's items, each with what is left once the orders given take theirs | `ChooseItem(index)`, the same way | `Back()`: the same member's command |
+| `Target` | `Targets`: the enemies standing (`Foes`), or for an order aimed at an ally the members who need one, the chooser included (`Allies`), as `TargetSide` says | `ChooseTarget(id)`, to the next member's command | `Back()`: the list it came from, or the command for an attack |
 | `Complete` | Nothing: `Orders` go to `SubmitOrders` | | |
 
-`CanChoose(command)` offers *Meditate* only to the members the runner's `CanMeditate` lets, and *Flee* only where the runner's `CanFlee`; the entry takes both when it is built, and `Choose` refuses the rest.
+`CanChoose(command)` offers *Items* only while one can be chosen, and *Flee* only where the runner's `CanFlee`. In the list of skills, meditating can be chosen only by the members the runner's `CanMeditate` lets, and a skill only with its mana; in the list of items, one at 0 cannot. **The items are reserved by the orders given:** what is left is worked out from them, so going back over an order frees its item with no code for it, and the core refuses a round that asks for more anyway. `Choose`, `ChooseSkill` and `ChooseItem` refuse what cannot be chosen.
 
 **`CombatantNames`** gives each combatant the name it is shown by. Two of one kind on a side are told apart by a letter, A to D, through `ui.combat.name_with_letter`. A kind alone on its side has no letter. The letters are given by position, once, so they do not move when one goes down.
 
-**`CombatLog.LineFor(event, names, translate)`** is the log's line for each event: `ui.combat.log.round`, `.hit`, `.critical`, `.missed`, `.evaded`, `.downed`, `.defends`, `.focuses`, `.meditates` (with the mana got back) and `.escape_failed`. The damage it gives is the damage taken, which for an enemy is what the screen answered. `FightEnded` has no line, and neither has an escape that got away: the result pages tell both.
+**`CombatLog.LineFor(event, names, translate)`** is the log's line for each event: `ui.combat.log.round`, `.hit`, `.critical`, `.missed`, `.evaded`, `.downed`, `.defends`, `.focuses`, `.meditates` (with the mana got back), `.escape_failed`, `.skill` and `.item` (who uses which), `.item_unused` (whose fall it was), `.healed` and `.drained` (with the health got back). A skill's or an item's hits use the lines of an attack's, after the line that names it, and a life steal has a line only when it gave something back. In English a combatant is *knocked out*; the Spanish keeps *cae*. The damage it gives is the damage taken, which for an enemy is what the screen answered. `FightEnded` has no line, and neither has an escape that got away: the result pages tell both.
 
 **`CombatResultPages`** says how the fight ended, in pages of four lines. A loss is one line, and so is a flight (`ui.combat.player_fled`); nobody gains anything, so a line per member would say nothing.
 
@@ -889,11 +970,12 @@ Defending, focusing and meditating roll nothing. The flee's roll is the only one
 
 `Combat/combat_screen.tscn`, with `CombatScreen.cs`, is the only part of combat that needs the engine. It decides nothing about the fight: what it adds is the timing, the input and the controls.
 
-- **The layout,** at 640x360: the enemies along the top, each a button with its name and health; the log of the last four lines in the middle, where the result's pages take its place; the five commands in a row; and the party along the bottom with health, mana and, for a member who focused, a fourth line with the rounds the focus has left (`ui.combat.focused`). The member choosing is marked, and one who is down is dimmed.
-- **The commands are walked like the enemies,** with `move_left` and `move_right`, and the row goes round. One the member cannot choose (`OrderEntry.CanChoose`) stays in its place, disabled, and cannot take the focus, so the menu keeps its shape and the focus never lands on a button that does nothing. The focus starts on *Attack*. A column was the first idea, but five buttons take some 171 px of the 360.
-- **A target is chosen by moving the focus** along the enemies standing, with `move_left` and `move_right` calling `FindValidFocusNeighbor`, as the status screen does along its members, and the stick moves it one enemy per push, through `StickPresses`. Each button names its neighbours, so the row goes round; an enemy down cannot take the focus.
+- **The layout,** at 640x360: the enemies along the top, each a button with its name and health; the log of the last four lines in the middle, where the result's pages take its place; the five commands in a row; and the party along the bottom, each member a button with health, mana and, for a member who focused, a fourth line with the rounds the focus has left (`ui.combat.focused`). The member choosing is marked, and one who is down is dimmed.
+- **The commands are walked like the enemies,** with `move_left` and `move_right`, and the row goes round. One the member cannot choose (`OrderEntry.CanChoose`) stays in its place, disabled, and cannot take the focus, so the menu keeps its shape and the focus never lands on a button that does nothing. The focus starts on *Attack*. A column was the first idea, but five buttons take some 171 px of the 360; seven, with focusing and meditating in the row, would not fit across it, which is why they went into the list of skills.
+- **A list is a grid where the log and the row are,** two columns and four rows, walked in the four directions round its row or its column. Each entry gives its name and cost (`ui.combat.skill_entry`) or what is left (`ui.combat.item_entry`); one that cannot be chosen stays in its place, disabled, and the focus passes over it. Coming back from a target, the focus lands on the entry chosen. A list longer than eight is not shown past the eighth, with a warning: none is yet.
+- **A target is chosen by moving the focus** along the targets, with `move_left` and `move_right` calling `FindValidFocusNeighbor`, as the status screen does along its members, and the stick moves it one per push, through `StickPresses`. Each button names its neighbours, so the row goes round. The enemies' buttons, and the members' for an order aimed at an ally, take the focus and the mouse only while a target is being chosen among them; the members' look flat the rest of the time.
 - **The log runs on a clock.** Each line waits `LineDelay` (0.6 s) before the next, and `confirm` ends the wait. An enemy's attack is answered when its turn in the log comes, with the damage the pipeline worked out, so its line appears the moment it is answered.
-- **The numbers shown follow the log, not the runner.** The runner works out a whole round up to the next enemy's attack at once; the screen keeps its own copy of each combatant's health, each member's mana and each focus, and copies into it the value each event carries as its line appears (`HealthAfter`, `ManaAfter`, `Focused.Rounds`), so the numbers move with the text. When the orders begin the log has caught up, and the rounds a focus has left are read from the runner.
+- **The numbers shown follow the log, not the runner.** The runner works out a whole round up to the next enemy's attack at once; the screen keeps its own copy of each combatant's health, each member's mana and each focus, and copies into it the value each event carries as its line appears (`HealthAfter`, `ManaAfter`, `Focused.Rounds`), so the numbers move with the text. A member who goes down shows it with the hit that downs them: the focus line goes, and the mana shows 0, since going down drains it. When the orders begin the log has caught up, and the rounds a focus has left are read from the runner.
 - **The result ignores `confirm` for `ResultInputDelay`** (0.4 s) when it appears, so a player hurrying the log does not skip the first page. `confirm` turns the page, and after the last the screen fades out and emits `CombatFinished`.
 - **Input is read in `_Input`, and every press the screen uses is marked as handled,** like the status screen, and so is every event Godot's own navigation could act on (#120). With the debug overlay open it acts on nothing, though its stick still sees every release, and its clock stops.
 - **Every fight uses a random seed,** printed when it starts. Choosing one from the command line is #107's.
