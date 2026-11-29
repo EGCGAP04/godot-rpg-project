@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 /// <summary>
-/// One side's member while a fight lasts: who it is, its stats, and the health and mana
-/// it has left. Everyone may read it; only the fight changes it, which is why what
+/// One side's member while a fight lasts: who it is, its stats, its level and skills, and
+/// the health and mana it has left. Everyone may read it; only the fight changes it, which is why what
 /// changes it is <c>internal</c>.
 /// </summary>
 public sealed class Combatant
@@ -16,6 +18,8 @@ public sealed class Combatant
 		Stats = setup.Stats;
 		HealthPoints = setup.HealthPoints;
 		ManaPoints = setup.ManaPoints;
+		Level = setup.Level;
+		Skills = setup.Skills;
 	}
 
 	public CombatantId Id { get; }
@@ -27,6 +31,12 @@ public sealed class Combatant
 	public int HealthPoints { get; private set; }
 
 	public int ManaPoints { get; private set; }
+
+	/// <summary>The level a fixed amount grows with.</summary>
+	public int Level { get; }
+
+	/// <summary>The skills it can use, in order.</summary>
+	public IReadOnlyList<SkillValues> Skills { get; }
 
 	/// <summary>Down at 0 health: it takes no turn and nobody targets it.</summary>
 	public bool IsDown => HealthPoints == 0;
@@ -63,4 +73,33 @@ public sealed class Combatant
 
 	/// <summary>Raises the attack up to <paramref name="round"/>, the last round included, whatever an earlier focus said.</summary>
 	internal void FocusThrough(int round) => FocusedThrough = round;
+
+	/// <summary>The skill of this id it has, or null.</summary>
+	public SkillValues SkillNamed(string id) => Skills.FirstOrDefault(skill => skill.Id == id);
+
+	/// <summary>Takes the mana out, which has to be there: the fight checked it when the order was given.</summary>
+	internal void SpendMana(int mana)
+	{
+		if (mana < 0 || mana > ManaPoints)
+			throw new ArgumentOutOfRangeException(nameof(mana), mana, $"Mana spent goes from 0 to what is left, {ManaPoints}.");
+
+		ManaPoints -= mana;
+	}
+
+	/// <summary>
+	/// Adds the health, which stops at the most the stats allow, and says how much it added.
+	/// Someone down cannot be healed until the fight ends.
+	/// </summary>
+	internal int RecoverHealth(int health)
+	{
+		if (health < 0)
+			throw new ArgumentOutOfRangeException(nameof(health), health, "Health recovered cannot be negative.");
+
+		if (IsDown)
+			throw new InvalidOperationException($"{Id} is down, and cannot be healed until the fight ends.");
+
+		int before = HealthPoints;
+		HealthPoints = (int)Math.Min((long)HealthPoints + health, Stats.HealthPoints);
+		return HealthPoints - before;
+	}
 }

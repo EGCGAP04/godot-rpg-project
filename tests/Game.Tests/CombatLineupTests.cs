@@ -167,4 +167,38 @@ public class CombatLineupTests
 		Assert.Equal(2, runner.Enemies.Count);
 		Assert.Equal(CombatStep.AwaitingOrders, runner.Step);
 	}
+
+	// --- Levels and skills (#106) ---
+
+	[Fact]
+	public void EachMember_BringsTheirLevelAndTheirSkills_InTheWorldOfTheFight()
+	{
+		var spark = new SkillValues("spark", "skill.spark", 3, SkillTarget.OneFoe, new[] { new EffectValues(EffectKind.AttackDamage, 150, 0, 0) });
+		var wave = new SkillValues("wave", "skill.wave", 5, SkillTarget.AllFoes, new[] { new EffectValues(EffectKind.FixedDamage, 4, 10, 0) });
+		var hero = new CharacterValues(Hero, "speaker.hero", 12, Growth(40, 1), Growth(20, 5, 10, 2), Growth(30, 10, 6, 3), NoSkills, new[] { spark, wave }, new[] { spark });
+		var party = new PartyState(new CharacterRosterValues(hero, new[] { Character("abe") }), Curves());
+		party.Recruit("abe");
+		party.Award(World.Fantasy, 30, new[] { Hero }); // levels 2 and 3 cost 10 and 20
+
+		CombatLineup fantasy = CombatLineup.For(party, World.Fantasy, Group(Enemy("weak", 10)));
+		CombatLineup real = CombatLineup.For(party, World.Real, Group(Enemy("weak", 10)));
+		CombatLineup nightmare = CombatLineup.For(party, World.Nightmare, Group(Enemy("weak", 10)));
+
+		Assert.Equal(new[] { 3, 1 }, fantasy.Party.Select(member => member.Level));
+		Assert.Equal(new[] { spark, wave }, fantasy.Party[0].Skills);
+		Assert.Empty(fantasy.Party[1].Skills);
+		Assert.Equal(new[] { 12, 12 }, real.Party.Select(member => member.Level));
+		Assert.Empty(real.Party[0].Skills);
+		Assert.Equal(new[] { spark }, nightmare.Party[0].Skills);
+		Assert.Equal(1, nightmare.Party[0].Level);
+	}
+
+	[Fact]
+	public void TheEnemies_GoInAtLevelOne_WithNoSkillsYet()
+	{
+		CombatLineup lineup = CombatLineup.For(PartyOfThree(), World.Fantasy, Group(Enemy("weak", 10)));
+
+		Assert.Equal(1, lineup.Enemies[0].Level);
+		Assert.Empty(lineup.Enemies[0].Skills);
+	}
 }

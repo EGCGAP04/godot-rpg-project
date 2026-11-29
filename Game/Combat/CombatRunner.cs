@@ -77,6 +77,12 @@ public sealed record PendingEnemyAttack(CombatantId Attacker, CombatantId Target
 /// target went down earlier in the round.
 /// </item>
 /// <item>
+/// On a member's skill aimed at one enemy, the same index roll, only if the ordered target
+/// went down earlier in the round. Then, for each target in turn and each of the skill's
+/// damage effects in order, the damage pipeline's own. A heal, a skill aimed at an ally and
+/// one aimed at every enemy roll nothing of their own.
+/// </item>
+/// <item>
 /// On an enemy's attack, an index roll among the standing members, always, even when one
 /// is left.
 /// </item>
@@ -111,6 +117,20 @@ public sealed record PendingEnemyAttack(CombatantId Attacker, CombatantId Target
 /// back. It rolls nothing.
 /// </para>
 /// <para>
+/// <b>A member who uses a skill pays its mana on their turn</b> (<see cref="SkillUsed"/>),
+/// and cannot be ordered to without it (<see cref="CanUseSkill"/>): nothing takes mana away
+/// during a round, so what was there when the order was given is there on the turn. Then
+/// each target takes the skill's effects in order. A damage effect goes through the
+/// pipeline as <see cref="ActionKind.Skill"/>, with the base <see cref="EffectAmounts"/>
+/// works out from the stats a focus raises, and its life steal, if any, comes right after
+/// the hit (<see cref="Drained"/>), before the target goes down. A heal (<see cref="Healed"/>)
+/// stops at the target's most, and one on a target already there heals 0 and is spent. A
+/// target that goes down takes none of the effects left, and the next target takes them.
+/// A skill aimed at one enemy whose target went down moves to another standing enemy, as
+/// an attack does; one aimed at an ally who went down moves to the ally most hurt by
+/// percentage, the earlier in the party's order on a tie, with no roll.
+/// </para>
+/// <para>
 /// <b>Fleeing is the party's,</b> a <see cref="FleeOrder"/> that is the round's only
 /// order, and only in a fight that can be fled (<see cref="CanFlee"/>). The round starts
 /// as any other, and before any turn one roll is made against
@@ -126,6 +146,7 @@ public sealed class CombatRunner
 	private readonly List<Combatant> _party;
 	private readonly List<Combatant> _enemies;
 	private readonly DamagePipeline _pipeline;
+	private readonly EffectAmounts _amounts;
 	private readonly StatFormulas _formulas;
 	private readonly CombatTuningValues _tuning;
 	private readonly ICombatRandom _random;
@@ -142,6 +163,7 @@ public sealed class CombatRunner
 		_enemies = enemies;
 		CanFlee = canFlee;
 		_pipeline = pipeline;
+		_amounts = new EffectAmounts(tuning);
 		_formulas = formulas;
 		_tuning = tuning;
 		_random = random;
@@ -187,6 +209,21 @@ public sealed class CombatRunner
 
 		Combatant found = Find(member);
 		return !found.IsDown && found.ManaPoints < found.Stats.ManaPoints;
+	}
+
+	/// <summary>
+	/// Whether a member can be ordered to use a skill: standing, with that skill in this
+	/// fight, and the mana it costs. A skill the member does not have cannot be used.
+	/// </summary>
+	/// <exception cref="ArgumentException">The member is not a party member in this fight.</exception>
+	public bool CanUseSkill(CombatantId member, string skillId)
+	{
+		if (member.Side != CombatSide.Party || !Exists(member))
+			throw new ArgumentException($"{member} is not a party member in this fight.", nameof(member));
+
+		Combatant found = Find(member);
+		SkillValues skill = found.SkillNamed(skillId);
+		return !found.IsDown && skill != null && found.ManaPoints >= skill.ManaCost;
 	}
 
 	/// <summary>
@@ -256,8 +293,9 @@ public sealed class CombatRunner
 	/// anything changes or is rolled: one missing, one for somebody who is down or is not
 	/// a member, two for the same member, a kind of order the fight does not know, an
 	/// attack whose target is not an enemy or is already down, a meditation for a member
-	/// who cannot meditate, and a flee that does not come alone or in a fight that cannot
-	/// be fled. A flee is the one order that leaves the other members without one.
+	/// who cannot meditate, a skill the member does not have or has not the mana for, or
+	/// aimed at a target that is not of its kind or is down, and a flee that does not come
+	/// alone or in a fight that cannot be fled. A flee is the one order that leaves the other members without one.
 	/// </remarks>
 	public void SubmitOrders(IEnumerable<CombatOrder> orders)
 	{
@@ -295,7 +333,7 @@ public sealed class CombatRunner
 		PendingEnemyAttack attack = PendingAttack;
 		PendingAttack = null;
 
-		Apply(attack.Attacker, Find(attack.Target), attack.Result, damageTaken);
+		Apply(Find(attack.Attacker), Find(attack.Target), attack.Result, damageTaken, drain: null);
 
 		if (Step == CombatStep.Finished)
 			return;
@@ -371,6 +409,10 @@ public sealed class CombatRunner
 				case MeditateOrder:
 					break;
 
+				case SkillOrder skillOrder:
+					CheckSkill(skillOrder, nameof(orders));
+					break;
+
 				case FleeOrder when !CanFlee:
 					throw new ArgumentException($"{order.Actor} is ordered to flee a fight that cannot be fled.", nameof(orders));
 
@@ -444,6 +486,10 @@ public sealed class CombatRunner
 				case MeditateOrder:
 					Meditate(actor);
 					break;
+
+				case SkillOrder order:
+					UseSkill(actor, order);
+					break;
 			}
 
 			if (Step == CombatStep.Finished)
@@ -467,8 +513,131 @@ public sealed class CombatRunner
 		// Enemies only attack: none of them defends.
 		BaseStats attacking = AttackingStats(actor);
 		AttackResult result = _pipeline.Resolve(attacking, target.Stats, attacking.AttackDamage, ActionKind.Attack, _random, defending: false);
-		Apply(actor.Id, target, result, result.Damage);
+		Apply(actor, target, result, result.Damage, drain: null);
 	}
+
+	/// <summary>Refuses a skill order the member could not carry out, before anything changes or is rolled.</summary>
+	private void CheckSkill(SkillOrder order, string parameter)
+	{
+		Combatant actor = Find(order.Actor);
+		SkillValues skill = actor.SkillNamed(order.SkillId)
+			?? throw new ArgumentException($"{order.Actor} is ordered to use '{order.SkillId}', a skill they do not have in this fight.", parameter);
+
+		if (actor.ManaPoints < skill.ManaCost)
+			throw new ArgumentException($"{order.Actor} is ordered to use '{skill.Id}', which costs {skill.ManaCost}, with {actor.ManaPoints} mana.", parameter);
+
+		CombatSide side;
+
+		switch (skill.Target)
+		{
+			case SkillTarget.AllFoes when order.Target != null:
+				throw new ArgumentException($"{order.Actor} is ordered to use '{skill.Id}' on {order.Target}, and it goes to every enemy standing.", parameter);
+
+			case SkillTarget.AllFoes:
+				return;
+
+			case SkillTarget.OneFoe:
+				side = CombatSide.Enemy;
+				break;
+
+			case SkillTarget.OneAlly:
+				side = CombatSide.Party;
+				break;
+
+			default:
+				throw new InvalidOperationException($"The skill '{skill.Id}' has the target {skill.Target}, which SkillValues refuses.");
+		}
+
+		string kind = side == CombatSide.Enemy ? "an enemy" : "a party member";
+
+		if (order.Target is not CombatantId target || target.Side != side || !Exists(target))
+			throw new ArgumentException($"{order.Actor} is ordered to use '{skill.Id}' on {order.Target?.ToString() ?? "nobody"}, who is not {kind} in this fight.", parameter);
+
+		if (Find(target).IsDown)
+			throw new ArgumentException($"{order.Actor} is ordered to use '{skill.Id}' on {target}, who is already down.", parameter);
+	}
+
+	/// <summary>A skill, on its user's turn: its cost, then each of its effects on each target, in order.</summary>
+	private void UseSkill(Combatant actor, SkillOrder order)
+	{
+		SkillValues skill = actor.SkillNamed(order.SkillId);
+
+		actor.SpendMana(skill.ManaCost);
+		_events.Add(new SkillUsed(actor.Id, skill.Id, actor.ManaPoints));
+
+		foreach (Combatant target in TargetsOf(actor, skill, order.Target))
+		{
+			foreach (EffectValues effect in skill.Effects)
+			{
+				// A target that went down takes none of the effects left; the next one does.
+				if (target.IsDown)
+					break;
+
+				ApplyEffect(actor, target, effect);
+
+				if (Step == CombatStep.Finished)
+					return;
+			}
+		}
+	}
+
+	/// <summary>
+	/// Whom a skill reaches when its turn comes: the ordered target standing, or the one it
+	/// moves to; or every combatant standing on the other side, in its order, as they stand
+	/// now. Picking another enemy is the only roll.
+	/// </summary>
+	private IReadOnlyList<Combatant> TargetsOf(Combatant actor, SkillValues skill, CombatantId? ordered)
+	{
+		Combatant chosen = ordered is CombatantId id ? Find(id) : null;
+
+		return skill.Target switch
+		{
+			SkillTarget.OneFoe => new[] { chosen is { IsDown: false } ? chosen : PickStanding(OtherSide(actor)) },
+			SkillTarget.OneAlly => new[] { chosen is { IsDown: false } ? chosen : MostHurt(OwnSide(actor)) },
+			SkillTarget.AllFoes => Standing(OtherSide(actor)),
+			_ => throw new InvalidOperationException($"The skill '{skill.Id}' has the target {skill.Target}, which SkillValues refuses.")
+		};
+	}
+
+	/// <summary>One effect on one target: a hit through the pipeline as a skill, or a heal that rolls nothing.</summary>
+	private void ApplyEffect(Combatant actor, Combatant target, EffectValues effect)
+	{
+		if (effect.IsDamage)
+		{
+			BaseStats attacking = AttackingStats(actor);
+			double baseDamage = _amounts.BaseDamage(effect, attacking, actor.Level);
+			AttackResult result = _pipeline.Resolve(attacking, target.Stats, baseDamage, ActionKind.Skill, _random, defending: Defends(target));
+
+			Apply(actor, target, result, result.Damage, drain: effect);
+			return;
+		}
+
+		int healed = target.RecoverHealth(_amounts.Heal(effect, target.Stats.HealthPoints, actor.Level));
+		_events.Add(new Healed(actor.Id, target.Id, healed, target.HealthPoints));
+	}
+
+	/// <summary>
+	/// The side's standing combatant most hurt, by the share of their most health they have
+	/// left: compared exactly, in whole numbers, and the earlier in the side's order on a tie.
+	/// Whoever asks is standing on that side, so there is always one.
+	/// </summary>
+	private static Combatant MostHurt(List<Combatant> side)
+	{
+		Combatant most = null;
+
+		foreach (Combatant combatant in Standing(side))
+		{
+			// a / A < b / B, without a division: a * B < b * A.
+			if (most == null || (long)combatant.HealthPoints * most.Stats.HealthPoints < (long)most.HealthPoints * combatant.Stats.HealthPoints)
+				most = combatant;
+		}
+
+		return most;
+	}
+
+	private List<Combatant> OwnSide(Combatant combatant) => combatant.Id.Side == CombatSide.Party ? _party : _enemies;
+
+	private List<Combatant> OtherSide(Combatant combatant) => combatant.Id.Side == CombatSide.Party ? _enemies : _party;
 
 	/// <summary>
 	/// The party's attempt to flee, before any turn: one roll against the escape rate of
@@ -532,10 +701,22 @@ public sealed class CombatRunner
 		return standing[_random.Index(standing.Count)];
 	}
 
-	private void Apply(CombatantId attacker, Combatant target, AttackResult result, int damageTaken)
+	/// <summary>
+	/// Takes a hit's damage out of its target, then gives its life steal back to the attacker
+	/// when <paramref name="drain"/> is an effect that steals, and only then lets the target go
+	/// down, so the hit that ends the fight steals too.
+	/// </summary>
+	/// <param name="drain">The effect that hit, or null for an attack, which steals nothing.</param>
+	private void Apply(Combatant attacker, Combatant target, AttackResult result, int damageTaken, EffectValues drain)
 	{
 		target.TakeDamage(damageTaken);
-		_events.Add(new AttackResolved(attacker, target.Id, result, damageTaken, target.HealthPoints));
+		_events.Add(new AttackResolved(attacker.Id, target.Id, result, damageTaken, target.HealthPoints));
+
+		if (drain is { DrainPercent: > 0 })
+		{
+			int drained = attacker.RecoverHealth(EffectAmounts.Drain(drain, damageTaken));
+			_events.Add(new Drained(attacker.Id, drained, attacker.HealthPoints));
+		}
 
 		if (!target.IsDown)
 			return;

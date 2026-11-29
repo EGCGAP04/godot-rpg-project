@@ -55,14 +55,18 @@ public class CombatRunnerTests
 			"speaker.someone",
 			TestTuning.Stats(healthPoints: healthPoints, attackDamage: 10, manaPoints: mostMana, agility: agility, hitRate: 90),
 			healthPoints,
-			manaLeft);
+			manaLeft,
+			level: 1,
+			skills: TestRoster.NoSkills);
 
 	private static CombatantSetup Fighter(int healthPoints, int attackDamage, int agility, int armor = 0, int? healthLeft = null) =>
 		new(
 			"speaker.someone",
 			TestTuning.Stats(healthPoints: healthPoints, attackDamage: attackDamage, armor: armor, agility: agility, hitRate: 90),
 			healthLeft ?? healthPoints,
-			0);
+			0,
+			level: 1,
+			skills: TestRoster.NoSkills);
 
 	private static CombatRunner Start(ScriptedCombatRandom random, CombatantSetup[] party, CombatantSetup[] enemies, CombatTuningValues tuning = null, bool canFlee = true) =>
 		CombatRunner.Start(party, enemies, canFlee, TestTuning.Formulas(), tuning ?? TestTuning.Combat(), random);
@@ -738,7 +742,7 @@ public class CombatRunnerTests
 	{
 		// 100 attack raised to 150. The critical damage reads the attack too: 150 + 150 / 5 +
 		// 100 / 5 = 200%, so 300. Read from the attack before the focus, it would be 190%, 285.
-		var lucky = new CombatantSetup("speaker.someone", TestTuning.Stats(healthPoints: 100, attackDamage: 100, agility: 30, luck: 100, hitRate: 90), 100, 0);
+		var lucky = new CombatantSetup("speaker.someone", TestTuning.Stats(healthPoints: 100, attackDamage: 100, agility: 30, luck: 100, hitRate: 90), 100, 0, level: 1, skills: TestRoster.NoSkills);
 		var random = new ScriptedCombatRandom()
 			.EnemyMisses()
 			.Percent(0).Percent(CombatRolls.Max).Percent(0).Percent(50).EnemyMisses();
@@ -1076,7 +1080,7 @@ public class CombatRunnerTests
 	public void TheEscapeRate_IsTheStatFormulas_LuckIncluded()
 	{
 		// 100 luck on the member adds 10: 60.
-		var lucky = new CombatantSetup("speaker.someone", TestTuning.Stats(healthPoints: 30, attackDamage: 10, luck: 100, hitRate: 90), 30, 0);
+		var lucky = new CombatantSetup("speaker.someone", TestTuning.Stats(healthPoints: 30, attackDamage: 10, luck: 100, hitRate: 90), 30, 0, level: 1, skills: TestRoster.NoSkills);
 		var random = new ScriptedCombatRandom().Percent(59.9);
 		CombatRunner runner = Start(random, new[] { lucky }, new[] { Fighter(25, 7, 1) });
 

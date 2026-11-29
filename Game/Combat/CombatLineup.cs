@@ -38,7 +38,10 @@ public sealed class CombatLineup
 	/// <summary>The id of the character in each of the party's positions, in the party's order.</summary>
 	public IReadOnlyList<string> MemberIds { get; }
 
-	/// <summary>The members, in the party's order, with their stats in the world and the health and mana they have left.</summary>
+	/// <summary>
+	/// The members, in the party's order, with their stats, level and skills in the world, and
+	/// the health and mana they have left.
+	/// </summary>
 	public IReadOnlyList<CombatantSetup> Party { get; }
 
 	/// <summary>The group's enemies, in its order, at full.</summary>
@@ -63,7 +66,8 @@ public sealed class CombatLineup
 			.Select(id =>
 			{
 				CharacterProgress progress = party.ProgressOf(id, world);
-				return new CombatantSetup(party.Roster.Get(id).NameKey, party.StatsOf(id, world), progress.HealthPoints, progress.ManaPoints);
+				CharacterValues character = party.Roster.Get(id);
+				return new CombatantSetup(character.NameKey, party.StatsOf(id, world), progress.HealthPoints, progress.ManaPoints, progress.Level.Level, character.SkillsIn(world));
 			})
 			.ToArray();
 

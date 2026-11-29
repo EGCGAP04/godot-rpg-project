@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Xunit;
 
 namespace GodotRPGProject.Tests;
@@ -42,7 +43,7 @@ public class CombatantTests
 	[Fact]
 	public void ASetup_KeepsEachValueInItsOwnProperty()
 	{
-		var setup = new CombatantSetup("speaker.someone", Stats, healthPoints: 12, manaPoints: 3);
+		var setup = new CombatantSetup("speaker.someone", Stats, healthPoints: 12, manaPoints: 3, level: 1, skills: TestRoster.NoSkills);
 
 		Assert.Equal("speaker.someone", setup.NameKey);
 		Assert.Equal(Stats, setup.Stats);
@@ -53,7 +54,7 @@ public class CombatantTests
 	[Fact]
 	public void AtFull_TakesHealthAndManaFromTheStats()
 	{
-		Assert.Equal(new CombatantSetup("enemy.weak", Stats, 30, 10), CombatantSetup.AtFull("enemy.weak", Stats));
+		Assert.Equal(new CombatantSetup("enemy.weak", Stats, 30, 10, level: 1, skills: TestRoster.NoSkills), CombatantSetup.AtFull("enemy.weak", Stats));
 	}
 
 	[Theory]
@@ -61,7 +62,7 @@ public class CombatantTests
 	[InlineData(30, 10)]
 	public void ASetup_AcceptsTheEndsOfHealthAndMana(int healthPoints, int manaPoints)
 	{
-		var setup = new CombatantSetup("enemy.weak", Stats, healthPoints, manaPoints);
+		var setup = new CombatantSetup("enemy.weak", Stats, healthPoints, manaPoints, level: 1, skills: TestRoster.NoSkills);
 
 		Assert.Equal(healthPoints, setup.HealthPoints);
 		Assert.Equal(manaPoints, setup.ManaPoints);
@@ -72,7 +73,7 @@ public class CombatantTests
 	[InlineData(31)]
 	public void ASetup_RefusesHealthOutsideWhatTheStatsAllow(int healthPoints)
 	{
-		var thrown = Assert.Throws<ArgumentOutOfRangeException>(() => new CombatantSetup("enemy.weak", Stats, healthPoints, 0));
+		var thrown = Assert.Throws<ArgumentOutOfRangeException>(() => new CombatantSetup("enemy.weak", Stats, healthPoints, 0, level: 1, skills: TestRoster.NoSkills));
 
 		Assert.Equal("healthPoints", thrown.ParamName);
 	}
@@ -82,7 +83,7 @@ public class CombatantTests
 	[InlineData(11)]
 	public void ASetup_RefusesManaOutsideWhatTheStatsAllow(int manaPoints)
 	{
-		var thrown = Assert.Throws<ArgumentOutOfRangeException>(() => new CombatantSetup("enemy.weak", Stats, 30, manaPoints));
+		var thrown = Assert.Throws<ArgumentOutOfRangeException>(() => new CombatantSetup("enemy.weak", Stats, 30, manaPoints, level: 1, skills: TestRoster.NoSkills));
 
 		Assert.Equal("manaPoints", thrown.ParamName);
 	}
@@ -93,7 +94,7 @@ public class CombatantTests
 	[InlineData("  ")]
 	public void ASetup_RefusesAMissingName(string nameKey)
 	{
-		Assert.Throws<ArgumentException>(() => new CombatantSetup(nameKey, Stats, 30, 10));
+		Assert.Throws<ArgumentException>(() => new CombatantSetup(nameKey, Stats, 30, 10, level: 1, skills: TestRoster.NoSkills));
 	}
 
 	// --- Combatant ---
@@ -101,7 +102,7 @@ public class CombatantTests
 	[Fact]
 	public void ACombatant_StartsFromItsSetup()
 	{
-		var combatant = new Combatant(CombatantId.Enemy(1), new CombatantSetup("enemy.weak", Stats, 12, 3));
+		var combatant = new Combatant(CombatantId.Enemy(1), new CombatantSetup("enemy.weak", Stats, 12, 3, level: 1, skills: TestRoster.NoSkills));
 
 		Assert.Equal(CombatantId.Enemy(1), combatant.Id);
 		Assert.Equal("enemy.weak", combatant.NameKey);
@@ -168,7 +169,7 @@ public class CombatantTests
 	[Fact]
 	public void TakeDamage_RefusesANegativeNumber_AndChangesNothing()
 	{
-		var combatant = new Combatant(CombatantId.Party(0), new CombatantSetup("speaker.someone", Stats, 12, 3));
+		var combatant = new Combatant(CombatantId.Party(0), new CombatantSetup("speaker.someone", Stats, 12, 3, level: 1, skills: TestRoster.NoSkills));
 
 		Assert.Throws<ArgumentOutOfRangeException>(() => combatant.TakeDamage(-1));
 
@@ -178,7 +179,7 @@ public class CombatantTests
 	[Fact]
 	public void ACombatant_ThatComesInWithNoHealth_IsDown()
 	{
-		var combatant = new Combatant(CombatantId.Party(0), new CombatantSetup("speaker.someone", Stats, 0, 0));
+		var combatant = new Combatant(CombatantId.Party(0), new CombatantSetup("speaker.someone", Stats, 0, 0, level: 1, skills: TestRoster.NoSkills));
 
 		Assert.True(combatant.IsDown);
 	}
@@ -186,7 +187,7 @@ public class CombatantTests
 	[Fact]
 	public void RecoverMana_AddsIt_UpToTheMost()
 	{
-		var combatant = new Combatant(CombatantId.Party(0), new CombatantSetup("speaker.someone", Stats, 30, 4));
+		var combatant = new Combatant(CombatantId.Party(0), new CombatantSetup("speaker.someone", Stats, 30, 4, level: 1, skills: TestRoster.NoSkills));
 
 		combatant.RecoverMana(3);
 		Assert.Equal(7, combatant.ManaPoints);
@@ -202,7 +203,7 @@ public class CombatantTests
 	[Fact]
 	public void RecoverMana_RefusesANegativeNumber_AndChangesNothing()
 	{
-		var combatant = new Combatant(CombatantId.Party(0), new CombatantSetup("speaker.someone", Stats, 30, 4));
+		var combatant = new Combatant(CombatantId.Party(0), new CombatantSetup("speaker.someone", Stats, 30, 4, level: 1, skills: TestRoster.NoSkills));
 
 		Assert.Throws<ArgumentOutOfRangeException>(() => combatant.RecoverMana(-1));
 		Assert.Equal(4, combatant.ManaPoints);
@@ -211,7 +212,7 @@ public class CombatantTests
 	[Fact]
 	public void AFocus_LastsThroughItsRound_UntilTheCombatantGoesDown()
 	{
-		var combatant = new Combatant(CombatantId.Party(0), new CombatantSetup("speaker.someone", Stats, 30, 0));
+		var combatant = new Combatant(CombatantId.Party(0), new CombatantSetup("speaker.someone", Stats, 30, 0, level: 1, skills: TestRoster.NoSkills));
 		Assert.Equal(0, combatant.FocusedThrough);
 
 		combatant.FocusThrough(4);
@@ -220,5 +221,107 @@ public class CombatantTests
 
 		combatant.TakeDamage(1);
 		Assert.Equal(0, combatant.FocusedThrough);
+	}
+
+	// --- Levels and skills (#106) ---
+
+	private static readonly SkillValues Spark = new("spark", "skill.spark", 3, SkillTarget.OneFoe, new[] { new EffectValues(EffectKind.AttackDamage, 150, 0, 0) });
+
+	private static readonly SkillValues Mend = new("mend", "skill.mend", 4, SkillTarget.OneAlly, new[] { new EffectValues(EffectKind.HealthShare, 30, 0, 0) });
+
+	[Fact]
+	public void ASetup_KeepsItsLevelAndSkills_AndSoDoesItsCombatant()
+	{
+		var setup = new CombatantSetup("speaker.someone", Stats, 30, 10, level: 7, skills: new[] { Spark, Mend });
+		var combatant = new Combatant(CombatantId.Party(0), setup);
+
+		Assert.Equal(7, setup.Level);
+		Assert.Equal(new[] { Spark, Mend }, setup.Skills);
+		Assert.Equal(7, combatant.Level);
+		Assert.Equal(new[] { Spark, Mend }, combatant.Skills);
+		Assert.Same(Mend, combatant.SkillNamed("mend"));
+		Assert.Null(combatant.SkillNamed("fire"));
+	}
+
+	[Fact]
+	public void AtFull_IsLevelOne_WithNoSkills()
+	{
+		CombatantSetup setup = CombatantSetup.AtFull("enemy.weak", Stats);
+
+		Assert.Equal(1, setup.Level);
+		Assert.Empty(setup.Skills);
+	}
+
+	[Theory]
+	[InlineData(0)]
+	[InlineData(-1)]
+	public void ASetup_NeedsALevelOfOneOrMore(int level)
+	{
+		Assert.Equal("level", Assert.Throws<ArgumentOutOfRangeException>(() => new CombatantSetup("speaker.someone", Stats, 30, 10, level, TestRoster.NoSkills)).ParamName);
+	}
+
+	[Fact]
+	public void ASetup_HasAListOfSkills_WithNoEmptyEntryAndNoneTwice()
+	{
+		Assert.Throws<ArgumentNullException>(() => new CombatantSetup("speaker.someone", Stats, 30, 10, 1, null));
+		Assert.Equal("skills", Assert.Throws<ArgumentException>(() => new CombatantSetup("speaker.someone", Stats, 30, 10, 1, new[] { Spark, null })).ParamName);
+		Assert.Equal("skills", Assert.Throws<ArgumentException>(() => new CombatantSetup("speaker.someone", Stats, 30, 10, 1, new[] { Spark, Mend, Spark })).ParamName);
+	}
+
+	[Fact]
+	public void TwoSetups_WithTheSameValues_AreEqual_SkillsIncluded()
+	{
+		var spark = new SkillValues("spark", "skill.spark", 3, SkillTarget.OneFoe, new[] { new EffectValues(EffectKind.AttackDamage, 150, 0, 0) });
+
+		Assert.Equal(new CombatantSetup("speaker.someone", Stats, 30, 10, 2, new[] { Spark }), new CombatantSetup("speaker.someone", Stats, 30, 10, 2, new[] { spark }));
+		Assert.NotEqual(new CombatantSetup("speaker.someone", Stats, 30, 10, 2, new[] { Spark }), new CombatantSetup("speaker.someone", Stats, 30, 10, 3, new[] { Spark }));
+		Assert.NotEqual(new CombatantSetup("speaker.someone", Stats, 30, 10, 2, new[] { Spark }), new CombatantSetup("speaker.someone", Stats, 30, 10, 2, new[] { Mend }));
+	}
+
+	[Fact]
+	public void ASetup_KeepsItsOwnCopyOfItsSkills()
+	{
+		var skills = new List<SkillValues> { Spark };
+		var setup = new CombatantSetup("speaker.someone", Stats, 30, 10, 1, skills);
+
+		skills.Add(Mend);
+
+		Assert.Equal(new[] { Spark }, setup.Skills);
+	}
+
+	[Fact]
+	public void SpendMana_TakesItOut_UpToWhatIsLeft()
+	{
+		var combatant = new Combatant(CombatantId.Party(0), new CombatantSetup("speaker.someone", Stats, 30, 6, 1, TestRoster.NoSkills));
+
+		combatant.SpendMana(4);
+		Assert.Equal(2, combatant.ManaPoints);
+
+		combatant.SpendMana(0);
+		Assert.Throws<ArgumentOutOfRangeException>(() => combatant.SpendMana(3));
+		Assert.Throws<ArgumentOutOfRangeException>(() => combatant.SpendMana(-1));
+		Assert.Equal(2, combatant.ManaPoints);
+	}
+
+	[Fact]
+	public void RecoverHealth_StopsAtTheMost_AndSaysHowMuchItAdded()
+	{
+		var combatant = new Combatant(CombatantId.Party(0), new CombatantSetup("speaker.someone", Stats, 20, 0, 1, TestRoster.NoSkills));
+
+		Assert.Equal(6, combatant.RecoverHealth(6));
+		Assert.Equal(26, combatant.HealthPoints);
+		Assert.Equal(4, combatant.RecoverHealth(int.MaxValue));
+		Assert.Equal(30, combatant.HealthPoints);
+		Assert.Equal(0, combatant.RecoverHealth(5));
+		Assert.Throws<ArgumentOutOfRangeException>(() => combatant.RecoverHealth(-1));
+	}
+
+	[Fact]
+	public void SomeoneDown_CannotBeHealed_UntilTheFightEnds()
+	{
+		var combatant = new Combatant(CombatantId.Party(0), new CombatantSetup("speaker.someone", Stats, 0, 0, 1, TestRoster.NoSkills));
+
+		Assert.Throws<InvalidOperationException>(() => combatant.RecoverHealth(5));
+		Assert.Equal(0, combatant.HealthPoints);
 	}
 }
