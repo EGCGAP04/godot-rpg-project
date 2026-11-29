@@ -76,14 +76,14 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "ui.combat.flee"
 
-[node name="ListPanel" type="Panel" parent="."]
+[node name="ListPanel" type="Panel" parent="." unique_id=498440934]
 visible = false
 offset_left = 16.0
 offset_top = 80.0
 offset_right = 624.0
 offset_bottom = 232.0
 
-[node name="ListGrid" type="GridContainer" parent="ListPanel"]
+[node name="ListGrid" type="GridContainer" parent="ListPanel" unique_id=1727611450]
 layout_mode = 0
 offset_left = 8.0
 offset_top = 8.0

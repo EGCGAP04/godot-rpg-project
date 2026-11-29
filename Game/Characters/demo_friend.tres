@@ -3,7 +3,7 @@
 [ext_resource type="Script" uid="uid://bfjlb5q4nylok" path="res://Characters/CharacterData.cs" id="1_character"]
 [ext_resource type="Script" uid="uid://b5bocx4nil5jp" path="res://Stats/StatGrowth.cs" id="2_growth"]
 [ext_resource type="Script" uid="uid://bkgdfvs110x42" path="res://Skills/SkillData.cs" id="3_skill"]
-[ext_resource type="Resource" path="res://Skills/demo_mend.tres" id="4_mend"]
+[ext_resource type="Resource" uid="uid://t6cx6570c15p" path="res://Skills/demo_mend.tres" id="4_mend"]
 
 [sub_resource type="Resource" id="Resource_fantasy"]
 script = ExtResource("2_growth")

@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://vwkaouolbgoh" path="res://Enemy/EnemyData.cs" id="1_data"]
 [ext_resource type="Script" uid="uid://ou7uryjfxfom" path="res://Enemy/EnemySkill.cs" id="2_entry"]
-[ext_resource type="Resource" path="res://Skills/demo_spark.tres" id="3_spark"]
+[ext_resource type="Resource" uid="uid://urll15r7cxam" path="res://Skills/demo_spark.tres" id="3_spark"]
 
 [sub_resource type="Resource" id="Resource_spark"]
 script = ExtResource("2_entry")

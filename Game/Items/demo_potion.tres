@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="ItemData" format=3]
+[gd_resource type="Resource" script_class="ItemData" format=3 uid="uid://dppum0huabce5"]
 
 [ext_resource type="Script" uid="uid://ojlrbrao8qal" path="res://Items/ItemData.cs" id="1_item"]
 [ext_resource type="Script" uid="uid://yw2sdvt6xw80" path="res://Skills/EffectData.cs" id="2_effect"]

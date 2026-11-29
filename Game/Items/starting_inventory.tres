@@ -1,8 +1,8 @@
-[gd_resource type="Resource" script_class="StartingInventory" format=3]
+[gd_resource type="Resource" script_class="StartingInventory" format=3 uid="uid://646avlgjasup"]
 
 [ext_resource type="Script" uid="uid://dap5jkcxsewq" path="res://Items/StartingInventory.cs" id="1_starting"]
 [ext_resource type="Script" uid="uid://cpe2c1r3vyyfx" path="res://Items/ItemStack.cs" id="2_stack"]
-[ext_resource type="Resource" path="res://Items/demo_potion.tres" id="3_potion"]
+[ext_resource type="Resource" uid="uid://dppum0huabce5" path="res://Items/demo_potion.tres" id="3_potion"]
 
 [sub_resource type="Resource" id="Resource_fantasy1"]
 script = ExtResource("2_stack")
