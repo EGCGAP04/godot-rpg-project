@@ -64,6 +64,11 @@ public sealed class DamagePipeline
 	{
 		ArgumentNullException.ThrowIfNull(random);
 
+		// Before any roll: the accuracy does not read the kind, so an unknown one would
+		// otherwise pass whenever the attack missed.
+		if (!Enum.IsDefined(kind))
+			throw new ArgumentOutOfRangeException(nameof(kind), kind, "There is no such kind of action.");
+
 		if (!ComesUp(_formulas.HitChance(attacker), random))
 			return AttackResult.Missed;
 

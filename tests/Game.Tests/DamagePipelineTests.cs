@@ -49,6 +49,16 @@ public class DamagePipelineTests
 		Assert.Throws<ArgumentNullException>(() => _pipeline.Resolve(Attacker(), Defender(), ActionKind.Attack, null!, defending: false));
 	}
 
+	[Fact]
+	public void Resolve_RefusesAKindOfActionThatDoesNotExist_BeforeAnyRoll()
+	{
+		// A miss reads no kind, so without the check this one would answer Missed.
+		var random = new ScriptedCombatRandom().Percent(Max);
+
+		Assert.Throws<ArgumentOutOfRangeException>(() => _pipeline.Resolve(Attacker(hitRate: 50), Defender(), (ActionKind)99, random, defending: false));
+		Assert.Throws<InvalidOperationException>(random.RequireUsedUp);
+	}
+
 	// --- Accuracy ---
 
 	[Fact]
@@ -308,6 +318,14 @@ public class DamagePipelineTests
 		AttackResult result = Resolve(Attacker(attackDamage: attackDamage), Defender(), PlainHit(), pipeline: pipeline, defending: true);
 
 		Assert.Equal(AttackResult.Hit(1, isCritical: false), result);
+	}
+
+	[Fact]
+	public void Defending_TakesItsShareOffASkill_AsOffAnAttack()
+	{
+		// 50 armor leaves 70% of an attack's 20, 14, and 60% of a skill's, 12; defending halves both.
+		Assert.Equal(7, Resolve(Attacker(attackDamage: 20), Defender(armor: 50), PlainHit(), ActionKind.Attack, defending: true).Damage);
+		Assert.Equal(6, Resolve(Attacker(attackDamage: 20), Defender(armor: 50), PlainHit(), ActionKind.Skill, defending: true).Damage);
 	}
 
 	[Fact]

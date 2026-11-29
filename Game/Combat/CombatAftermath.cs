@@ -63,8 +63,6 @@ public sealed class CombatAftermath
 	/// <summary>How the fight ended: won, lost or fled, never <see cref="CombatResult.Ongoing"/>.</summary>
 	public CombatResult Result { get; }
 
-	public bool Won => Result == CombatResult.Won;
-
 	/// <summary>How the fight ended, as the decision registry's history records it.</summary>
 	public FightOutcome Outcome => Result switch
 	{
@@ -96,8 +94,16 @@ public sealed class CombatAftermath
 	/// <summary>The ids of the members who did not go down, in the party's order. Empty after a loss.</summary>
 	public IReadOnlyList<string> Standing { get; }
 
-	/// <summary>The experience the fight gives each member standing: the group's, after a win, and 0 after a loss.</summary>
-	public long Experience => Won ? Lineup.Encounter.Experience : 0;
+	/// <summary>
+	/// The experience the fight gives each member standing: the group's after a win, and
+	/// none after a loss or a flight.
+	/// </summary>
+	public long Experience => Result switch
+	{
+		CombatResult.Won => Lineup.Encounter.Experience,
+		CombatResult.Lost or CombatResult.Fled => 0,
+		_ => throw Unknown()
+	};
 
 	/// <summary>Reads what a finished fight left.</summary>
 	/// <exception cref="InvalidOperationException">The fight is not over.</exception>

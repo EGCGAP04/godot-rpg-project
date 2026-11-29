@@ -1024,6 +1024,32 @@ public class CombatRunnerTests
 		random.RequireUsedUp();
 	}
 
+	[Fact]
+	public void AFleeThatFails_CanEndInALoss_WhenTheEnemiesDownTheParty()
+	{
+		// The escape rate is 50 + 10 / 20 - 20 / 20 = 49.5, and the one member has 5 health.
+		var random = new ScriptedCombatRandom().Percent(50).Target(0, among: 1).Hit();
+		CombatRunner runner = Start(random, new[] { Fighter(5, 10, 10) }, new[] { Fighter(25, 7, 20) });
+
+		runner.SubmitOrders(new[] { Flee(0) });
+		runner.AnswerEnemyAttack(7);
+
+		IReadOnlyList<CombatEvent> events = runner.TakeEvents();
+		Assert.IsType<RoundStarted>(events[0]);
+		Assert.Equal(
+			new CombatEvent[]
+			{
+				new EscapeAttempted(false),
+				new AttackResolved(E(0), P(0), AttackResult.Hit(7, isCritical: false), 7, 0),
+				new CombatantDowned(P(0)),
+				new FightEnded(CombatResult.Lost)
+			},
+			events.Skip(1));
+		Assert.Equal(CombatStep.Finished, runner.Step);
+		Assert.Equal(CombatResult.Lost, runner.Result);
+		random.RequireUsedUp();
+	}
+
 	[Theory]
 	[InlineData(49.9, true)] // Counting the enemy who is down would make it 48.825.
 	[InlineData(50.1, false)] // Counting the member who is down would make it 55.

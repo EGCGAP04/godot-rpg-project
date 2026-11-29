@@ -20,7 +20,7 @@ public sealed class EncounterValues
 
 	private static readonly Regex IdShape = new(@"^[a-z][a-z0-9_]*\z");
 
-	public EncounterValues(string id, IEnumerable<EnemyValues> enemies, bool cannotFlee = false)
+	public EncounterValues(string id, IEnumerable<EnemyValues> enemies, bool cannotFlee)
 	{
 		if (id is null || !IdShape.IsMatch(id))
 			throw new ArgumentException($"An encounter's id is lowercase letters, digits and underscores, starting with a letter; '{id}' is not.", nameof(id));

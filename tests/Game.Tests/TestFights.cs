@@ -8,7 +8,7 @@ internal static class TestFights
 {
 	/// <summary>A group of one enemy, with the enemy's own id as the group's.</summary>
 	public static EncounterValues Group(string enemyId) =>
-		new(enemyId, new[] { new EnemyValues(enemyId, EnemyValues.NameKeyOf(enemyId), TestTuning.Stats(healthPoints: 10), experience: 5) });
+		new(enemyId, new[] { new EnemyValues(enemyId, EnemyValues.NameKeyOf(enemyId), TestTuning.Stats(healthPoints: 10), experience: 5) }, cannotFlee: false);
 
 	/// <summary>What <see cref="Group"/> leaves in the history.</summary>
 	public static CombatRecord Record(World world, int cycle, string enemyId, FightOutcome outcome) =>
@@ -20,7 +20,7 @@ internal static class TestFights
 	/// Fantasy world with a hit, and goes down to one of theirs.
 	/// </summary>
 	public static EncounterValues Foe() =>
-		new("test_foe", new[] { new EnemyValues("foe", "enemy.foe", TestTuning.Stats(healthPoints: 4, attackDamage: 25, agility: 10, hitRate: 100), experience: 7) });
+		new("test_foe", new[] { new EnemyValues("foe", "enemy.foe", TestTuning.Stats(healthPoints: 4, attackDamage: 25, agility: 10, hitRate: 100), experience: 7) }, cannotFlee: false);
 
 	/// <summary>
 	/// A win in the Fantasy world, against <see cref="Foe"/>, for a party of two or more:
@@ -57,7 +57,7 @@ internal static class TestFights
 	/// 1 in the Fantasy world with a hit.
 	/// </summary>
 	public static EncounterValues Pursuer() =>
-		new("test_pursuer", new[] { new EnemyValues("pursuer", "enemy.pursuer", TestTuning.Stats(healthPoints: 1000, attackDamage: 25, agility: 10, hitRate: 100), experience: 7) });
+		new("test_pursuer", new[] { new EnemyValues("pursuer", "enemy.pursuer", TestTuning.Stats(healthPoints: 1000, attackDamage: 25, agility: 10, hitRate: 100), experience: 7) }, cannotFlee: false);
 
 	/// <summary>
 	/// A flight in the Fantasy world, from <see cref="Pursuer"/>, for a party of two or more.

@@ -15,7 +15,7 @@ public class CombatLineupTests
 	private static EnemyValues Enemy(string id, int healthPoints) =>
 		new(id, EnemyValues.NameKeyOf(id), TestTuning.Stats(healthPoints: healthPoints, attackDamage: 3, agility: 2), experience: 5);
 
-	private static EncounterValues Group(params EnemyValues[] enemies) => new("test_group", enemies);
+	private static EncounterValues Group(params EnemyValues[] enemies) => new("test_group", enemies, cannotFlee: false);
 
 	private static PartyState PartyOfThree()
 	{

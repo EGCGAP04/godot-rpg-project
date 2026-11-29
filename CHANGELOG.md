@@ -47,6 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test dependency bumped by Dependabot: `Microsoft.NET.Test.Sdk` 18.11.0 -> 18.12.0
 - The docs, and a few comments, brought up to date where reviews found them behind: what `Autoloads/` holds, how `Main` starts a conversation, where a conversation can live (directly in `Dialogue/Conversations/`, the only folder `ConversationLoader` reads), and which test checks an enemy's id
 - Two tests made strict: the one on a stick's strength now fails if `DirectionResolver` stops clamping it, and the one on the roster's references fails on a character referenced without a uid instead of skipping it. A copy of the enemy id test in `GameFlagsTests`, which `EnemyDataTests` already covers whole, is gone
+- The experience a fight gives is told apart by its outcome like every other place, so a new outcome cannot give experience in silence, and `EncounterValues` asks every caller whether the group can be fled
+- More tests over the fight's endings: a failed flee that ends in a loss, the result's pages at four and five lines, and the counters of fights belonging to a playthrough
 
 ### Removed
 
@@ -58,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A gradual push of the stick still moved a menu two steps, holding an arrow key ran along it, and Space chose a command in a fight:** Godot's own focus navigation read the stick before the menu counted a press, took every repeat of an arrow, and pressed the focused button on Space. Menus now keep those events from it, so the stick, the arrows and WASD move one step per press and Space does nothing in a menu. The debug overlay navigates as before
 - A stick let go while the debug overlay was open stayed pushed for the menu behind it, so the first push after closing the overlay did nothing
 - Closing the status screen with two keys in the same frame logged an error
+- The damage pipeline accepted a kind of action that does not exist whenever the attack missed; it now refuses one before any roll
 
 ## [0.4.0] - 2026-11-16
 

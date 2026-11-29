@@ -23,7 +23,8 @@ public class CombatAftermathTests
 		new("test_group", new[]
 		{
 			new EnemyValues("foe", "enemy.foe", TestTuning.Stats(healthPoints: healthPoints, attackDamage: attackDamage, agility: 10, hitRate: 100), FoeExperience)
-		});
+		},
+		cannotFlee: false);
 
 	private static PartyState HeroAndAbe()
 	{
@@ -65,7 +66,6 @@ public class CombatAftermathTests
 
 		Assert.Equal(CombatResult.Fled, aftermath.Result);
 		Assert.Equal(FightOutcome.Fled, aftermath.Outcome);
-		Assert.False(aftermath.Won);
 		Assert.Equal(0, aftermath.Experience);
 		Assert.Equal(new[] { Hero }, aftermath.Standing);
 		Assert.Equal(
@@ -180,7 +180,6 @@ public class CombatAftermathTests
 		CombatAftermath aftermath = CombatAftermath.Of(lineup, runner);
 
 		Assert.Equal(CombatResult.Won, aftermath.Result);
-		Assert.True(aftermath.Won);
 		Assert.Equal(FightOutcome.Won, aftermath.Outcome);
 		Assert.Equal(World.Fantasy, aftermath.World);
 		Assert.Same(lineup, aftermath.Lineup);
@@ -196,7 +195,6 @@ public class CombatAftermathTests
 		CombatAftermath aftermath = CombatAftermath.Of(lineup, runner);
 
 		Assert.Equal(CombatResult.Lost, aftermath.Result);
-		Assert.False(aftermath.Won);
 		Assert.Equal(FightOutcome.Lost, aftermath.Outcome);
 		Assert.Empty(aftermath.Standing);
 		Assert.Equal(0, aftermath.Experience);
@@ -324,7 +322,7 @@ public class CombatAftermathTests
 		(CombatLineup _, CombatRunner runner) = AWinWhereAbeGoesDown(HeroAndAbe());
 
 		CombatLineup ofOne = CombatLineup.For(Party(), World.Fantasy, Foe());
-		CombatLineup otherEnemies = CombatLineup.For(HeroAndAbe(), World.Fantasy, new EncounterValues("other", new[] { new EnemyValues("weak", "enemy.weak", TestTuning.Stats(healthPoints: 4), 1) }));
+		CombatLineup otherEnemies = CombatLineup.For(HeroAndAbe(), World.Fantasy, new EncounterValues("other", new[] { new EnemyValues("weak", "enemy.weak", TestTuning.Stats(healthPoints: 4), 1) }, cannotFlee: false));
 
 		Assert.Throws<ArgumentException>(() => CombatAftermath.Of(ofOne, runner));
 		Assert.Throws<ArgumentException>(() => CombatAftermath.Of(otherEnemies, runner));

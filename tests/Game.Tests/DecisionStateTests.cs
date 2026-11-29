@@ -253,7 +253,7 @@ public class DecisionStateTests
 		EnemyValues weak = TestFights.Group("weak").Enemies[0];
 		EnemyValues clumsy = TestFights.Group("demo_clumsy").Enemies[0];
 
-		state.RecordCombat(World.Fantasy, 3, new EncounterValues("demo_patrol", new[] { weak, clumsy, weak }), FightOutcome.Lost);
+		state.RecordCombat(World.Fantasy, 3, new EncounterValues("demo_patrol", new[] { weak, clumsy, weak }, cannotFlee: false), FightOutcome.Lost);
 
 		Assert.Equal(new[] { new CombatRecord(World.Fantasy, 3, "demo_patrol", new[] { "weak", "demo_clumsy", "weak" }, FightOutcome.Lost) }, state.Combats);
 		Assert.Equal(1, state.GetCounter(DecisionState.Losses));

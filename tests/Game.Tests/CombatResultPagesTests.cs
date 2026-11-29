@@ -112,6 +112,24 @@ public class CombatResultPagesTests
 	}
 
 	[Fact]
+	public void Pages_OfExactlyFourLines_AreOnePage()
+	{
+		PartyState party = PartyOf("abe");
+		party.Award(World.Fantasy, 5);
+
+		Assert.Equal(new[] { "WON\n+7\nHero -> 2\nAbe was down" }, Pages(party, TestFights.AWinWhereTheLastGoesDown(party)));
+	}
+
+	[Fact]
+	public void Pages_OfFiveLines_LeaveTheFifthOnAPageOfItsOwn()
+	{
+		PartyState party = PartyOf("abe", "bea");
+		party.Award(World.Fantasy, 5);
+
+		Assert.Equal(new[] { "WON\n+7\nHero -> 2\nAbe -> 2", "Bea was down" }, Pages(party, TestFights.AWinWhereTheLastGoesDown(party)));
+	}
+
+	[Fact]
 	public void Pages_OfFewLines_AreOnePage()
 	{
 		PartyState party = TestRoster.Party();
