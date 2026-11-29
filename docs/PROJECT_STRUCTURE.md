@@ -200,7 +200,7 @@ godot-rpg-project/
 │   │
 │   ├── UI/
 │   │   ├── DialogueBox.cs (+.uid)      # shows a conversation and reads its input
-│   │   ├── MenuInput.cs (+.uid)        # a menu's press: a key through Godot, a stick through StickPresses
+│   │   ├── MenuInput.cs (+.uid)        # a menu's press, and the events a menu keeps from Godot's navigation
 │   │   ├── MenuRules.cs (+.uid)        # engine-free: when the player's menu can open
 │   │   ├── ScreenFade.cs (+.uid)       # shared fade, used by combat and transitions
 │   │   ├── StatusScreen.cs (+.uid)     # the status screen: one party member at a time
@@ -293,6 +293,7 @@ godot-rpg-project/
 │       ├── InMemoryPartyStore.cs   # stand-in for the party, in dialogue tests
 │       ├── LocalizationValidatorTests.cs # includes the test that checks every table
 │       ├── MenuRulesTests.cs
+│       ├── MenusTests.cs           # every menu reads its stick, the overlay's guard and Godot's navigation in order
 │       ├── OrderEntryTests.cs
 │       ├── PartyEditsTests.cs
 │       ├── PartyProgressTests.cs

@@ -37,8 +37,9 @@ using Godot;
 /// </para>
 /// <para>
 /// Input is read in <see cref="_Input"/>, before the controls, and every press the screen
-/// uses is marked as handled, like the status screen. With the debug overlay open it reads
-/// nothing and its clock stops. It runs with <c>process_mode = Always</c>, because
+/// uses is marked as handled, like the status screen, and so is every event Godot's own
+/// navigation could act on (#120, see <see cref="MenuInput"/>). With the debug overlay
+/// open it acts on nothing, though its stick still sees every release, and its clock stops. It runs with <c>process_mode = Always</c>, because
 /// <c>Main</c> pauses the tree around it.
 /// </para>
 /// </remarks>
@@ -208,18 +209,25 @@ public partial class CombatScreen : CanvasLayer
 
 	public override void _Input(InputEvent @event)
 	{
+		// Every direction is read on every event, before the overlay's guard, so the
+		// stick's state sees every release, one made behind the overlay too (#120).
+		bool left = _stick.Pressed(@event, "move_left");
+		bool right = _stick.Pressed(@event, "move_right");
+		bool up = _stick.Pressed(@event, "move_up");
+		bool down = _stick.Pressed(@event, "move_down");
+
 		// Godot hands every _Input to the nodes before the controls, so a key pressed in
 		// the debug overlay would also act here.
 		if (DebugTools.Instance?.IsOpen == true)
 			return;
 
-		// Every action is read on every event, so the stick's state sees every release.
+		// Only the screen moves its focus: Godot's own navigation would read the stick
+		// early, an arrow's repeats and Space (#120).
+		if (MenuInput.IsGodotNavigation(@event))
+			GetViewport().SetInputAsHandled();
+
 		bool confirm = @event.IsActionPressed("confirm");
 		bool cancel = @event.IsActionPressed("cancel");
-		bool left = _stick.Pressed(@event, "move_left");
-		bool right = _stick.Pressed(@event, "move_right");
-		bool up = _stick.Pressed(@event, "move_up");
-		bool down = _stick.Pressed(@event, "move_down");
 
 		if (!(confirm || cancel || left || right || up || down))
 			return;

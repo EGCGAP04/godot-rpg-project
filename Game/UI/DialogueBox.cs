@@ -59,15 +59,21 @@ public partial class DialogueBox : CanvasLayer
 		if (_runner == null || _runner.Step == DialogueStep.End)
 			return;
 
+		// Both directions are read on every event, before the overlay's guard, so the
+		// stick's state sees every release, one made behind the overlay too (#120).
+		bool up = _stick.Pressed(@event, "move_up");
+		bool down = _stick.Pressed(@event, "move_down");
+
 		// Godot hands every _Input to the nodes before the controls get the event, so
 		// without this a key pressed in the debug overlay would also move the conversation
 		// behind it (measured headless, #75). In a release build there is no overlay.
 		if (DebugTools.Instance?.IsOpen == true)
 			return;
 
-		// Both directions are read on every event, so the stick's state sees every release.
-		bool up = _stick.Pressed(@event, "move_up");
-		bool down = _stick.Pressed(@event, "move_down");
+		// The options are labels, so Godot's own navigation has no focus to move here
+		// today; the box keeps those events anyway, as every menu does (#120).
+		if (MenuInput.IsGodotNavigation(@event))
+			GetViewport().SetInputAsHandled();
 
 		if (@event.IsActionPressed("confirm"))
 		{

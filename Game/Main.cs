@@ -474,6 +474,11 @@ public partial class Main : Node2D
 
 	private void CloseMenu()
 	{
+		// The screen asks once, but nothing here should rely on it: two presses in one
+		// frame reached it before it was freed, and the second found no menu (#120).
+		if (_menu == null)
+			return;
+
 		_menu.QueueFree();
 		_menu = null;
 

@@ -53,6 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **One push of the analog stick moved a menu several steps:** Godot sends a motion every time the stick moves, and every one past the deadzone read as a new press, so the combat screen, the status screen and a conversation's choices ended up on an option more or less at random. A push is now one press, as a key or a D-pad button is: it counts when the stick is pushed past half way, and the stick has to come back below 0.3 before it counts again, so a stick trembling at the threshold does not press twice. Keys, buttons and walking are unchanged
+- **A gradual push of the stick still moved a menu two steps, holding an arrow key ran along it, and Space chose a command in a fight:** Godot's own focus navigation read the stick before the menu counted a press, took every repeat of an arrow, and pressed the focused button on Space. Menus now keep those events from it, so the stick, the arrows and WASD move one step per press and Space does nothing in a menu. The debug overlay navigates as before
+- A stick let go while the debug overlay was open stayed pushed for the menu behind it, so the first push after closing the overlay did nothing
+- Closing the status screen with two keys in the same frame logged an error
 
 ## [0.4.0] - 2026-11-16
 

@@ -20,7 +20,9 @@ using Godot;
 /// press that closes the screen would otherwise reach <c>Main</c>, just unpaused, and
 /// open it again. And Godot's own focus keys never see the event, so an arrow does not
 /// move the focus a second time and Tab, which is both <c>open_menu</c> and Godot's
-/// "next control", only closes.
+/// "next control", only closes. Since #120 the screen also marks every event Godot's own
+/// navigation could act on, used or not (see <see cref="MenuInput"/>), and once closed it
+/// keeps the presses that still reach it in the same frame and acts on none.
 /// </para>
 /// <para>
 /// A name is a key, and its button or label translates itself: the members' buttons,
@@ -39,6 +41,9 @@ public partial class StatusScreen : CanvasLayer
 
 	private readonly List<string> _ids = new();
 	private readonly StickPresses _stick = new();
+
+	/// <summary>Whether the screen has already asked to be closed, which frees it only at the end of the frame.</summary>
+	private bool _closed;
 
 	private HBoxContainer _members;
 	private Label _worldLabel;
@@ -87,36 +92,52 @@ public partial class StatusScreen : CanvasLayer
 
 	public override void _Input(InputEvent @event)
 	{
-		// The debug overlay opens over this screen, and without this a key pressed in it
-		// would also act here: Godot hands every _Input to the nodes before the controls.
-		if (DebugTools.Instance?.IsOpen == true)
-			return;
-
-		// Every direction is read on every event, so the stick's state sees every release.
+		// Every direction is read on every event, before the overlay's guard, so the
+		// stick's state sees every release, one made behind the overlay too (#120).
 		bool left = _stick.Pressed(@event, "move_left");
 		bool right = _stick.Pressed(@event, "move_right");
 		bool up = _stick.Pressed(@event, "move_up");
 		bool down = _stick.Pressed(@event, "move_down");
 
-		if (@event.IsActionPressed("open_menu") || @event.IsActionPressed("cancel"))
-		{
+		// The debug overlay opens over this screen, and without this a key pressed in it
+		// would also act here: Godot hands every _Input to the nodes before the controls.
+		if (DebugTools.Instance?.IsOpen == true)
+			return;
+
+		// Only the screen moves its focus: Godot's own navigation would read the stick
+		// early, an arrow's repeats and Space (#120).
+		if (MenuInput.IsGodotNavigation(@event))
 			GetViewport().SetInputAsHandled();
+
+		bool close = @event.IsActionPressed("open_menu") || @event.IsActionPressed("cancel");
+		bool confirm = @event.IsActionPressed("confirm");
+
+		if (!(close || confirm || left || right || up || down))
+			return;
+
+		// Every one of these is the screen's while it is open; up, down and confirm have
+		// nothing to do yet.
+		GetViewport().SetInputAsHandled();
+
+		// The screen is freed at the end of the frame, so a press that comes in the same
+		// frame as the one that closed it still reaches it. It keeps that press from the
+		// game, or Main would reopen the menu on a Tab, and acts on none: a second Closed
+		// reached Main with no menu to close (#120).
+		if (_closed)
+			return;
+
+		if (close)
+		{
+			_closed = true;
 			EmitSignal(SignalName.Closed);
 		}
 		else if (left)
 		{
-			GetViewport().SetInputAsHandled();
 			MoveFocus(Side.Left);
 		}
 		else if (right)
 		{
-			GetViewport().SetInputAsHandled();
 			MoveFocus(Side.Right);
-		}
-		else if (up || down || @event.IsActionPressed("confirm"))
-		{
-			// Nothing to do with these yet, but they are the screen's while it is open.
-			GetViewport().SetInputAsHandled();
 		}
 	}
 
