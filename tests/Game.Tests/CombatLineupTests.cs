@@ -209,6 +209,21 @@ public class CombatLineupTests
 		Assert.Equal(0, lineup.Enemies[1].AttackWeight);
 	}
 
+	[Fact]
+	public void InTheRealWorld_AnEnemyKeepsTheSkillsThatHeal()
+	{
+		// The rule that nothing heals in the Real world binds the party, not the enemies: an
+		// enemy of the last cycles may break it on purpose (decided 2026-11-29).
+		var mend = new SkillValues("mend", "skill.mend", 4, SkillTarget.OneAlly, new[] { new EffectValues(EffectKind.HealthShare, 30, 0, 0) });
+		var leech = new SkillValues("leech", "skill.leech", 4, SkillTarget.OneFoe, new[] { new EffectValues(EffectKind.AttackDamage, 100, 0, 50) });
+		var healer = new EnemyValues("healer", "enemy.healer", TestTuning.Stats(healthPoints: 10, manaPoints: 8), 5, attackWeight: 1, new[] { new EnemySkillValues(mend, 2), new EnemySkillValues(leech, 3) });
+
+		CombatLineup lineup = CombatLineup.For(PartyOfThree(), TestFights.NoInventory(), World.Real, Group(healer));
+
+		Assert.Equal(new[] { mend, leech }, lineup.Enemies[0].Skills);
+		Assert.Equal(CombatantSetup.ForEnemy(healer), lineup.Enemies[0]);
+	}
+
 	// --- Items ---
 
 	[Fact]

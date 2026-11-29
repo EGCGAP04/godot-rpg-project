@@ -797,7 +797,7 @@ A skill and an item are data, built in #106: a resource for each, authored as a 
 
 **A character has a list of skills per world** (see [A character's file](#a-characters-file)). Focusing and meditating are not skills: the menu puts them first in the list, and the core keeps their orders of their own.
 
-**An enemy has a list of skills too,** each an `EnemySkill` with a skill and a `Weight` of 1 or more, and an `AttackWeight`. An enemy with no skills only attacks, and its `AttackWeight` must be 0: it chooses nothing, and rolls nothing for it, so no fight from before #106 rolls differently. One with skills needs an `AttackWeight` of 1 or more, so it always has something to choose, and the mana for each of them, since it comes into a fight at full. The weights of an enemy must fit an `int` together.
+**An enemy has a list of skills too,** each an `EnemySkill` with a skill and a `Weight` of 1 or more, and an `AttackWeight`. An enemy with no skills only attacks, and its `AttackWeight` must be 0: it chooses nothing, and rolls nothing for it, so no fight from before #106 rolls differently. One with skills needs an `AttackWeight` of 1 or more, so it always has something to choose, and the mana for each of them, since it comes into a fight at full. The weights of an enemy must fit an `int` together. Unlike a character's, an enemy's skills are the same in every world, and nothing keeps one that heals out of the Real world.
 
 ### Items
 
@@ -932,7 +932,7 @@ Defending, focusing, meditating and heals roll nothing. Besides the pipeline's o
 
 ### From the party to the fight, and back
 
-**`CombatLineup.For(party, inventory, world, encounter)`** says who goes in: the members in the party's order, with their stats, level and skills in the world and the health and mana they have left, the group's enemies at full, and the items: every one the world's inventory has 1 or more of, in the catalogue's order. **Nothing heals in the Real world,** so a fight there carries no item that heals, life steal included, whatever the inventory holds. A member with no health left comes in down. It remembers which character stands in each of the party's positions (`MemberIds`, `MemberAt`), and changes nothing in the party or the inventory.
+**`CombatLineup.For(party, inventory, world, encounter)`** says who goes in: the members in the party's order, with their stats, level and skills in the world and the health and mana they have left, the group's enemies at full, and the items: every one the world's inventory has 1 or more of, in the catalogue's order. **Nothing heals in the Real world,** so a fight there carries no item that heals, life steal included, whatever the inventory holds. **The rule is the party's, not the enemies':** an enemy goes in with every skill it has in any world, those that heal included, because an enemy of the last cycles may break it on purpose (decided 2026-11-29). A member with no health left comes in down. It remembers which character stands in each of the party's positions (`MemberIds`, `MemberAt`), and changes nothing in the party or the inventory.
 
 **`CombatAftermath.Of(lineup, runner)`** reads a finished fight against its lineup, and refuses a fight that is not over or a runner whose sides or items are not the lineup's:
 

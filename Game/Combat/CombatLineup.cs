@@ -24,6 +24,11 @@ using System.Linq;
 /// that heals (<see cref="ItemValues.Heals"/>), whatever the inventory holds: no starting
 /// inventory has one there, but the debug overlay can add one.
 /// </para>
+/// <para>
+/// <b>That rule is the party's, not the enemies':</b> an enemy goes in with every skill it
+/// has, in any world, those that heal included, because an enemy of the last cycles may break
+/// the rule on purpose.
+/// </para>
 /// </remarks>
 public sealed class CombatLineup
 {
