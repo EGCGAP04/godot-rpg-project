@@ -2,13 +2,18 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-/// <summary>What a member can be told to do, as the combat menu lists it.</summary>
+/// <summary>What a member can be told to do, as the combat menu's row lists it.</summary>
 public enum CombatCommand
 {
 	Attack,
+
+	/// <summary>Opens the list of skills: focusing and meditating first, then the member's own.</summary>
+	Skills,
+
+	/// <summary>Opens the list of the items the fight carries.</summary>
+	Items,
+
 	Defend,
-	Focus,
-	Meditate,
 	Flee
 }
 
@@ -18,95 +23,222 @@ public enum OrderStep
 	/// <summary><see cref="OrderEntry.Member"/> is choosing a command.</summary>
 	Command,
 
-	/// <summary><see cref="OrderEntry.Member"/> is choosing whom to attack.</summary>
+	/// <summary><see cref="OrderEntry.Member"/> is choosing from <see cref="OrderEntry.Skills"/>.</summary>
+	SkillList,
+
+	/// <summary><see cref="OrderEntry.Member"/> is choosing from <see cref="OrderEntry.Items"/>.</summary>
+	ItemList,
+
+	/// <summary><see cref="OrderEntry.Member"/> is choosing whom, from <see cref="OrderEntry.Targets"/>.</summary>
 	Target,
 
 	/// <summary>Every member has an order, in <see cref="OrderEntry.Orders"/>.</summary>
 	Complete
 }
 
+/// <summary>What one entry of the list of skills is.</summary>
+public enum SkillEntryKind
+{
+	Focus,
+	Meditate,
+
+	/// <summary>One of the member's skills, in <see cref="SkillEntry.Skill"/>.</summary>
+	Skill
+}
+
+/// <summary>One entry of a member's list of skills, and whether they can choose it.</summary>
+/// <param name="Skill">The skill, for <see cref="SkillEntryKind.Skill"/>; null for focusing and meditating.</param>
+public sealed record SkillEntry(SkillEntryKind Kind, SkillValues Skill, bool CanChoose);
+
+/// <summary>One entry of the list of items: the item, and how many are left once the orders given so far take theirs.</summary>
+public sealed record ItemEntry(ItemValues Item, int Left)
+{
+	/// <summary>Whether a member can choose it: one is left.</summary>
+	public bool CanChoose => Left > 0;
+}
+
+/// <summary>A skill a member has in a fight, and whether they can be ordered to use it now: the runner's <see cref="CombatRunner.CanUseSkill"/>.</summary>
+public sealed record SkillOption(SkillValues Skill, bool CanUse);
+
+/// <summary>
+/// What the menu offers one member who needs an order: whether they can meditate, and
+/// their skills with whether each can be used.
+/// </summary>
+public sealed record MemberMenu(CombatantId Member, bool CanMeditate, IReadOnlyList<SkillOption> Skills);
+
 /// <summary>
 /// The way through the combat menu for one round: a command for each member who needs an
-/// order, then a target, then the next member, with a way back.
+/// order, an entry of a list if the command opens one, then a target if the order needs
+/// one, then the next member, with a way back.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Engine-free, so the menu's rules are tested without the screen, which only shows the
-/// step it is at and calls what the player chooses.
+/// step it is at and calls what the player chooses. <see cref="For"/> builds it from a
+/// runner waiting for orders.
 /// </para>
 /// <para>
-/// <b>The commands</b> (<see cref="Choose"/>): attacking goes on to choose a target;
-/// defending, focusing and meditating are an order already, and the next member chooses.
-/// Fleeing is the whole party's, so it can be chosen from any member's menu: it forgets the
-/// orders given so far, and the orders are complete with the flee alone. Meditating is
-/// offered only to the members who can, and fleeing only in a fight that can be fled
-/// (<see cref="CanChoose"/>): the screen shows the others disabled.
+/// <b>The commands</b> (<see cref="Choose"/>): attacking goes on to choose a target among
+/// the enemies; <i>Skills</i> and <i>Items</i> open their lists; defending is an order
+/// already, and the next member chooses. Fleeing is the whole party's, so it can be chosen
+/// from any member's menu: it forgets the orders given so far, and the orders are complete
+/// with the flee alone, only in a fight that can be fled (<see cref="CanChoose"/>).
 /// </para>
 /// <para>
-/// <b>Going back</b> (<see cref="Back"/>, on <c>cancel</c>): from a target to the command
-/// of the same member; from a command to the member before, whose order is forgotten, on
-/// their target if the order had one and on their command if not. On the first member's
-/// command there is nowhere to go, and nothing happens.
+/// <b>The list of skills</b> (<see cref="Skills"/>) is focusing, meditating, then the
+/// member's skills in their order. Meditating is offered only to the members who can, and a
+/// skill only with the mana it costs: the screen shows the others disabled, in their place.
+/// <b>The list of items</b> (<see cref="Items"/>) is the same for every member: the items
+/// the fight carries when the round starts, each with what is left once the orders given
+/// so far take theirs, so two members cannot both choose the last one. An item at 0 is
+/// disabled, and <i>Items</i> is when none can be chosen.
+/// </para>
+/// <para>
+/// <b>An entry of a list</b> (<see cref="ChooseSkill"/>, <see cref="ChooseItem"/>) goes on
+/// to choose a target among the enemies standing for one aimed at one enemy, and among the
+/// members who need an order, the chooser included, for one aimed at an ally. Focusing,
+/// meditating and one aimed at every enemy are an order already.
+/// </para>
+/// <para>
+/// <b>Going back</b> (<see cref="Back"/>, on <c>cancel</c>): from a target to the list it
+/// came from, or to the commands for an attack; from a list to the commands; from the
+/// commands to the member before, whose order is forgotten (and whose item is free again),
+/// on the last step of that order: its target if it had one, its list if it came from one,
+/// and its commands if not. On the first member's commands there is nowhere to go, and
+/// nothing happens.
 /// </para>
 /// </remarks>
 public sealed class OrderEntry
 {
-	private readonly IReadOnlyList<CombatantId> _members;
-	private readonly IReadOnlySet<CombatantId> _canMeditate;
+	private readonly IReadOnlyList<MemberMenu> _members;
+	private readonly IReadOnlyList<CarriedItem> _items;
 	private readonly bool _canFlee;
 	private readonly List<CombatOrder> _orders = new();
 
-	/// <param name="members">Who needs an order, in order: the runner's <see cref="CombatRunner.MembersToOrder"/>.</param>
-	/// <param name="targets">Whom they can attack: the enemies standing, in the group's order.</param>
-	/// <param name="canMeditate">Which of the members can meditate: those the runner's <see cref="CombatRunner.CanMeditate"/> lets.</param>
+	// The order waiting for its target: what it gives once the target is chosen, and where
+	// it came from, to go back there.
+	private Func<CombatantId, CombatOrder> _aimed;
+	private OrderStep _aimedFrom;
+
+	/// <param name="members">Who needs an order, in order, with what the menu offers each: the runner's <see cref="CombatRunner.MembersToOrder"/>.</param>
+	/// <param name="foes">Whom they can attack: the enemies standing, in the group's order.</param>
+	/// <param name="items">The items the fight carries as the round starts: the runner's <see cref="CombatRunner.Items"/>. Those at 0 are left out.</param>
 	/// <param name="canFlee">Whether the fight can be fled: the runner's <see cref="CombatRunner.CanFlee"/>.</param>
-	public OrderEntry(IEnumerable<CombatantId> members, IEnumerable<CombatantId> targets, IEnumerable<CombatantId> canMeditate, bool canFlee)
+	public OrderEntry(IEnumerable<MemberMenu> members, IEnumerable<CombatantId> foes, IEnumerable<CarriedItem> items, bool canFlee)
 	{
 		ArgumentNullException.ThrowIfNull(members);
-		ArgumentNullException.ThrowIfNull(targets);
-		ArgumentNullException.ThrowIfNull(canMeditate);
+		ArgumentNullException.ThrowIfNull(foes);
+		ArgumentNullException.ThrowIfNull(items);
 
-		CombatantId[] ordered = members.ToArray();
-		CombatantId[] attackable = targets.ToArray();
-		var meditators = new HashSet<CombatantId>(canMeditate);
+		MemberMenu[] menus = members.ToArray();
+		CombatantId[] attackable = foes.ToArray();
+		CarriedItem[] carried = items.ToArray();
 
-		if (ordered.Length == 0)
+		if (menus.Length == 0)
 			throw new ArgumentException("A round's orders need someone to give them to.", nameof(members));
 
-		if (ordered.Any(member => member.Side != CombatSide.Party) || ordered.Distinct().Count() != ordered.Length)
+		if (menus.Any(menu => menu?.Skills is null || menu.Skills.Any(option => option?.Skill is null)))
+			throw new ArgumentException("Every member needs a menu, with every skill in it.", nameof(members));
+
+		CombatantId[] ids = menus.Select(menu => menu.Member).ToArray();
+
+		if (ids.Any(member => member.Side != CombatSide.Party) || ids.Distinct().Count() != ids.Length)
 			throw new ArgumentException("The members are each a member of the party, once.", nameof(members));
 
 		if (attackable.Length == 0)
-			throw new ArgumentException("A round's orders need someone to attack.", nameof(targets));
+			throw new ArgumentException("A round's orders need someone to attack.", nameof(foes));
 
 		if (attackable.Any(target => target.Side != CombatSide.Enemy) || attackable.Distinct().Count() != attackable.Length)
-			throw new ArgumentException("The targets are each an enemy, once.", nameof(targets));
+			throw new ArgumentException("The foes are each an enemy, once.", nameof(foes));
 
-		if (!meditators.IsSubsetOf(ordered))
-			throw new ArgumentException("Whoever can meditate is one of the members who need an order.", nameof(canMeditate));
+		if (carried.Any(entry => entry?.Item is null) || carried.Select(entry => entry.Item.Id).Distinct().Count() != carried.Length)
+			throw new ArgumentException("The items are each an item, once.", nameof(items));
 
-		_members = Array.AsReadOnly(ordered);
-		Targets = Array.AsReadOnly(attackable);
-		_canMeditate = meditators;
+		_members = Array.AsReadOnly(menus);
+		Allies = Array.AsReadOnly(ids);
+		Foes = Array.AsReadOnly(attackable);
+		_items = Array.AsReadOnly(carried.Where(entry => entry.Count > 0).ToArray());
 		_canFlee = canFlee;
+	}
+
+	/// <summary>The menu for a round of a runner waiting for orders, as it stands.</summary>
+	/// <exception cref="InvalidOperationException">The runner is not waiting for orders.</exception>
+	public static OrderEntry For(CombatRunner runner)
+	{
+		ArgumentNullException.ThrowIfNull(runner);
+
+		if (runner.Step != CombatStep.AwaitingOrders)
+			throw new InvalidOperationException($"A menu is for a fight waiting for orders, and this one is at {runner.Step}.");
+
+		IEnumerable<MemberMenu> members = runner.MembersToOrder.Select(id => new MemberMenu(
+			id,
+			runner.CanMeditate(id),
+			runner.Party[id.Position].Skills.Select(skill => new SkillOption(skill, runner.CanUseSkill(id, skill.Id))).ToArray()));
+
+		IEnumerable<CombatantId> foes = runner.Enemies.Where(enemy => !enemy.IsDown).Select(enemy => enemy.Id);
+
+		return new OrderEntry(members, foes, runner.Items, runner.CanFlee);
 	}
 
 	public OrderStep Step { get; private set; } = OrderStep.Command;
 
 	/// <summary>The member choosing now. Not there once the orders are complete.</summary>
 	/// <exception cref="InvalidOperationException">The orders are complete.</exception>
-	public CombatantId Member => Step != OrderStep.Complete
-		? _members[_orders.Count]
-		: throw new InvalidOperationException("Every member has an order already.");
+	public CombatantId Member => Menu.Member;
 
-	/// <summary>Whom a member can attack.</summary>
-	public IReadOnlyList<CombatantId> Targets { get; }
+	/// <summary>The enemies a member can aim at: those standing, in the group's order.</summary>
+	public IReadOnlyList<CombatantId> Foes { get; }
+
+	/// <summary>The members an order can aim at: those who need one, in the party's order.</summary>
+	public IReadOnlyList<CombatantId> Allies { get; }
+
+	/// <summary>Whom the member can choose now: <see cref="Foes"/> or <see cref="Allies"/>, as the order waiting says.</summary>
+	/// <exception cref="InvalidOperationException">The member is not choosing a target.</exception>
+	public IReadOnlyList<CombatantId> Targets
+	{
+		get
+		{
+			Require(OrderStep.Target, "list the targets");
+			return TargetSide == CombatSide.Enemy ? Foes : Allies;
+		}
+	}
+
+	/// <summary>Which side the member is choosing a target on. Meaningful only while <see cref="Step"/> is <see cref="OrderStep.Target"/>.</summary>
+	public CombatSide TargetSide { get; private set; } = CombatSide.Enemy;
 
 	/// <summary>Whether <see cref="Back"/> has somewhere to go.</summary>
-	public bool CanGoBack => Step == OrderStep.Target || (Step == OrderStep.Command && _orders.Count > 0);
+	public bool CanGoBack => Step is OrderStep.Target or OrderStep.SkillList or OrderStep.ItemList || (Step == OrderStep.Command && _orders.Count > 0);
 
 	/// <summary>The orders given so far, in the members' order; all of them once <see cref="Step"/> is <see cref="OrderStep.Complete"/>.</summary>
 	public IReadOnlyList<CombatOrder> Orders => _orders.AsReadOnly();
+
+	/// <summary>
+	/// The list of skills of the member choosing now: focusing, meditating, then their
+	/// skills, each with whether they can choose it.
+	/// </summary>
+	/// <exception cref="InvalidOperationException">The orders are complete.</exception>
+	public IReadOnlyList<SkillEntry> Skills
+	{
+		get
+		{
+			MemberMenu menu = Menu;
+			var entries = new List<SkillEntry>
+			{
+				new(SkillEntryKind.Focus, null, CanChoose: true),
+				new(SkillEntryKind.Meditate, null, menu.CanMeditate)
+			};
+
+			entries.AddRange(menu.Skills.Select(option => new SkillEntry(SkillEntryKind.Skill, option.Skill, option.CanUse)));
+			return entries.AsReadOnly();
+		}
+	}
+
+	/// <summary>
+	/// The list of items: those the fight carries as the round starts, in its order, each
+	/// with what is left once the orders given so far take theirs.
+	/// </summary>
+	public IReadOnlyList<ItemEntry> Items =>
+		_items.Select(carried => new ItemEntry(carried.Item, carried.Count - _orders.OfType<ItemOrder>().Count(order => order.ItemId == carried.Item.Id))).ToArray();
 
 	/// <summary>Whether the member choosing a command can choose this one.</summary>
 	/// <exception cref="InvalidOperationException">The member is not choosing a command.</exception>
@@ -117,16 +249,18 @@ public sealed class OrderEntry
 
 		return command switch
 		{
-			CombatCommand.Attack or CombatCommand.Defend or CombatCommand.Focus => true,
-			CombatCommand.Meditate => _canMeditate.Contains(Member),
+			// Focusing is always in the list of skills.
+			CombatCommand.Attack or CombatCommand.Skills or CombatCommand.Defend => true,
+			CombatCommand.Items => Items.Any(entry => entry.CanChoose),
 			CombatCommand.Flee => _canFlee,
 			_ => throw new ArgumentOutOfRangeException(nameof(command), command, "The menu has no such command.")
 		};
 	}
 
 	/// <summary>
-	/// The member chooses a command: an attack goes on to choose whom, a flee completes the
-	/// orders alone, and the rest are the member's order, so the next member chooses.
+	/// The member chooses a command: an attack goes on to choose whom, a list opens, a flee
+	/// completes the orders alone, and defending is the member's order, so the next member
+	/// chooses.
 	/// </summary>
 	/// <exception cref="InvalidOperationException">
 	/// The member is not choosing a command, or cannot choose this one.
@@ -142,16 +276,16 @@ public sealed class OrderEntry
 		switch (command)
 		{
 			case CombatCommand.Attack:
-				Step = OrderStep.Target;
+				Aim(target => new AttackOrder(member, target), CombatSide.Enemy, from: OrderStep.Command);
+				break;
+			case CombatCommand.Skills:
+				Step = OrderStep.SkillList;
+				break;
+			case CombatCommand.Items:
+				Step = OrderStep.ItemList;
 				break;
 			case CombatCommand.Defend:
 				Give(new DefendOrder(member));
-				break;
-			case CombatCommand.Focus:
-				Give(new FocusOrder(member));
-				break;
-			case CombatCommand.Meditate:
-				Give(new MeditateOrder(member));
 				break;
 			case CombatCommand.Flee:
 				_orders.Clear();
@@ -161,21 +295,79 @@ public sealed class OrderEntry
 		}
 	}
 
-	/// <summary>The member attacks this target. The next member chooses, or the orders are complete.</summary>
+	/// <summary>
+	/// The member chooses an entry of <see cref="Skills"/>: one aimed at a single combatant
+	/// goes on to choose whom; the rest are the member's order.
+	/// </summary>
+	/// <exception cref="InvalidOperationException">The member is not choosing from the list of skills, or cannot choose this entry.</exception>
+	/// <exception cref="ArgumentOutOfRangeException">There is no such entry.</exception>
+	public void ChooseSkill(int index)
+	{
+		Require(OrderStep.SkillList, "choose a skill");
+		IReadOnlyList<SkillEntry> skills = Skills;
+
+		if (index < 0 || index >= skills.Count)
+			throw new ArgumentOutOfRangeException(nameof(index), index, $"The list of skills has {skills.Count} entries.");
+
+		SkillEntry entry = skills[index];
+
+		if (!entry.CanChoose)
+			throw new InvalidOperationException($"{Member} cannot choose entry {index} of the list of skills now.");
+
+		CombatantId member = Member;
+
+		switch (entry.Kind)
+		{
+			case SkillEntryKind.Focus:
+				Give(new FocusOrder(member));
+				break;
+			case SkillEntryKind.Meditate:
+				Give(new MeditateOrder(member));
+				break;
+			default:
+				string id = entry.Skill.Id;
+				AimOrGive(entry.Skill.Target, target => new SkillOrder(member, id, target), OrderStep.SkillList);
+				break;
+		}
+	}
+
+	/// <summary>
+	/// The member chooses an entry of <see cref="Items"/>: one aimed at a single combatant
+	/// goes on to choose whom; one aimed at every enemy is the member's order.
+	/// </summary>
+	/// <exception cref="InvalidOperationException">The member is not choosing from the list of items, or none of this one is left.</exception>
+	/// <exception cref="ArgumentOutOfRangeException">There is no such entry.</exception>
+	public void ChooseItem(int index)
+	{
+		Require(OrderStep.ItemList, "choose an item");
+		IReadOnlyList<ItemEntry> items = Items;
+
+		if (index < 0 || index >= items.Count)
+			throw new ArgumentOutOfRangeException(nameof(index), index, $"The list of items has {items.Count} entries.");
+
+		ItemEntry entry = items[index];
+
+		if (!entry.CanChoose)
+			throw new InvalidOperationException($"None of '{entry.Item.Id}' is left for {Member}.");
+
+		CombatantId member = Member;
+		string id = entry.Item.Id;
+		AimOrGive(entry.Item.Target, target => new ItemOrder(member, id, target), OrderStep.ItemList);
+	}
+
+	/// <summary>The member's order waiting goes to this target. The next member chooses, or the orders are complete.</summary>
 	/// <exception cref="InvalidOperationException">The member is not choosing a target.</exception>
 	/// <exception cref="ArgumentException">The target is not one of <see cref="Targets"/>.</exception>
 	public void ChooseTarget(CombatantId target)
 	{
-		Require(OrderStep.Target, "choose a target");
-
 		if (!Targets.Contains(target))
-			throw new ArgumentException($"{target} is not an enemy that can be attacked.", nameof(target));
+			throw new ArgumentException($"{target} is not one the order can go to.", nameof(target));
 
-		Give(new AttackOrder(Member, target));
+		Give(_aimed(target));
 	}
 
 	/// <summary>Goes one step back, if there is a step to go back to.</summary>
-	/// <returns>Whether it went back. On the first member's command it does not, and nothing changes.</returns>
+	/// <returns>Whether it went back. On the first member's commands it does not, and nothing changes.</returns>
 	/// <exception cref="InvalidOperationException">The orders are complete.</exception>
 	public bool Back()
 	{
@@ -185,22 +377,82 @@ public sealed class OrderEntry
 		if (!CanGoBack)
 			return false;
 
-		if (Step == OrderStep.Target)
+		switch (Step)
 		{
-			Step = OrderStep.Command;
-			return true;
+			case OrderStep.Target:
+				Step = _aimedFrom;
+				return true;
+
+			case OrderStep.SkillList or OrderStep.ItemList:
+				Step = OrderStep.Command;
+				return true;
 		}
 
 		CombatOrder forgotten = _orders[^1];
 		_orders.RemoveAt(_orders.Count - 1);
-		Step = forgotten is AttackOrder ? OrderStep.Target : OrderStep.Command;
+		CombatantId member = forgotten.Actor;
+
+		switch (forgotten)
+		{
+			case AttackOrder:
+				Aim(target => new AttackOrder(member, target), CombatSide.Enemy, from: OrderStep.Command);
+				break;
+			case SkillOrder { Target: CombatantId target } skill:
+				Aim(chosen => new SkillOrder(member, skill.SkillId, chosen), target.Side, from: OrderStep.SkillList);
+				break;
+			case ItemOrder { Target: CombatantId target } item:
+				Aim(chosen => new ItemOrder(member, item.ItemId, chosen), target.Side, from: OrderStep.ItemList);
+				break;
+			case FocusOrder or MeditateOrder or SkillOrder:
+				Step = OrderStep.SkillList;
+				break;
+			case ItemOrder:
+				Step = OrderStep.ItemList;
+				break;
+			default:
+				Step = OrderStep.Command;
+				break;
+		}
+
 		return true;
+	}
+
+	private MemberMenu Menu => Step != OrderStep.Complete
+		? _members[_orders.Count]
+		: throw new InvalidOperationException("Every member has an order already.");
+
+	/// <summary>An order aimed at one combatant waits for its target; one aimed at every enemy is given now.</summary>
+	private void AimOrGive(SkillTarget aim, Func<CombatantId?, CombatOrder> order, OrderStep from)
+	{
+		switch (aim)
+		{
+			case SkillTarget.OneFoe:
+				Aim(target => order(target), CombatSide.Enemy, from);
+				break;
+			case SkillTarget.OneAlly:
+				Aim(target => order(target), CombatSide.Party, from);
+				break;
+			case SkillTarget.AllFoes:
+				Give(order(null));
+				break;
+			default:
+				throw new InvalidOperationException($"An entry has the target {aim}, which its values refuse.");
+		}
+	}
+
+	private void Aim(Func<CombatantId, CombatOrder> order, CombatSide side, OrderStep from)
+	{
+		_aimed = order;
+		_aimedFrom = from;
+		TargetSide = side;
+		Step = OrderStep.Target;
 	}
 
 	/// <summary>Keeps the member's order, and the next member chooses, or the orders are complete.</summary>
 	private void Give(CombatOrder order)
 	{
 		_orders.Add(order);
+		_aimed = null;
 		Step = _orders.Count == _members.Count ? OrderStep.Complete : OrderStep.Command;
 	}
 
