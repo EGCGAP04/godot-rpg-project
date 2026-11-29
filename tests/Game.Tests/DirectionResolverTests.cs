@@ -234,7 +234,7 @@ public class DirectionResolverTests
 	[Theory]
 	[InlineData(5f)]
 	[InlineData(-3f)]
-	public void Press_ClampsStrengthWithoutRejectingTheDirection(float strength)
+	public void Press_TakesAStrengthOutOfRange_WithoutRejectingTheDirection(float strength)
 	{
 		var directions = new DirectionResolver();
 
@@ -242,6 +242,61 @@ public class DirectionResolverTests
 
 		Assert.Equal(Direction.Left, directions.Active);
 		Assert.True(directions.IsHeld(Direction.Left));
+	}
+
+	// The strength is not visible from outside, so the clamp shows through a tie: a tie
+	// goes to the most recent press, and only a clamped strength ties.
+
+	[Fact]
+	public void Press_ClampsAStrengthAboveFull()
+	{
+		// At 1, the left ties with the full up pressed after it. Kept at 5, it would win.
+		var directions = new DirectionResolver();
+
+		directions.Press(Direction.Left, 5f);
+		directions.Press(Direction.Up, DirectionResolver.FullStrength);
+
+		Assert.Equal(Direction.Up, directions.Active);
+	}
+
+	[Fact]
+	public void Press_ClampsAStrengthBelowZero()
+	{
+		// At 0, the left ties with the up at rest pressed before it. Kept at -3, the up
+		// would win.
+		var directions = new DirectionResolver();
+
+		directions.Press(Direction.Up, 0f);
+		directions.Press(Direction.Left, -3f);
+
+		Assert.Equal(Direction.Left, directions.Active);
+	}
+
+	[Fact]
+	public void SetStrength_ClampsAStrengthAboveFull()
+	{
+		// At 1, the left ties with the full up pressed after it. Kept at 5, it would win.
+		var directions = new DirectionResolver();
+		directions.Press(Direction.Left, DirectionResolver.FullStrength);
+		directions.Press(Direction.Up, DirectionResolver.FullStrength);
+
+		directions.SetStrength(Direction.Left, 5f);
+
+		Assert.Equal(Direction.Up, directions.Active);
+	}
+
+	[Fact]
+	public void SetStrength_ClampsAStrengthBelowZero()
+	{
+		// At 0, the left ties with the up at rest pressed before it. Kept at -3, the up
+		// would win.
+		var directions = new DirectionResolver();
+		directions.Press(Direction.Up, 0f);
+		directions.Press(Direction.Left, DirectionResolver.FullStrength);
+
+		directions.SetStrength(Direction.Left, -3f);
+
+		Assert.Equal(Direction.Left, directions.Active);
 	}
 
 	[Fact]

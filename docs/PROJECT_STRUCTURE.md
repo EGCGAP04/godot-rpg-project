@@ -68,7 +68,7 @@ godot-rpg-project/
 │   │   │   └── with_friend.json           # starts in the Fantasy world with the friend recruited
 │   │   │
 │   │   ├── DebugArguments.cs (+.uid)      # engine-free: reads the arguments after -- on the command line
-│   │   ├── DebugOverlay.cs (+.uid)        # the overlay: flags, snapshots, jump and language
+│   │   ├── DebugOverlay.cs (+.uid)        # the overlay: jump, language, party, flags, snapshots and fights
 │   │   ├── DebugPreset.cs (+.uid)         # engine-free: reads a preset, checks it, applies it
 │   │   ├── DebugTools.cs (+.uid)          # global singleton: the startup preset, and F3 opens the overlay
 │   │   ├── DerivedStatsTable.cs (+.uid)   # engine-free: the derived stats the overlay shows
@@ -287,7 +287,7 @@ godot-rpg-project/
 │       ├── FlagTokenizerTests.cs
 │       ├── FlagUsesTests.cs
 │       ├── Game.Tests.csproj
-│       ├── GameFlagsTests.cs       # every flag the code names is declared; every enemy has an id
+│       ├── GameFlagsTests.cs       # every flag the code names is declared
 │       ├── GameKeysTests.cs        # every key the game's code and scenes name has its text
 │       ├── InMemoryFlagStore.cs    # stand-in for the decision registry
 │       ├── InMemoryPartyStore.cs   # stand-in for the party, in dialogue tests

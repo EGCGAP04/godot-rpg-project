@@ -45,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The license changed from MIT to the [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0).** From this change on, the project may be used, modified and shared for noncommercial purposes only, every copy must carry the license's terms and the `Required Notice` line at the top of `LICENSE`, and commercial use needs the maintainer's permission. Everything published before this change, the versions up to `v0.4.0` included, was released under MIT and stays available under it
 - The README's *License* section says what the new license allows and how to ask for commercial permission, and a new *Contributing* note says under which terms a contribution is accepted
 - Test dependency bumped by Dependabot: `Microsoft.NET.Test.Sdk` 18.11.0 -> 18.12.0
+- The docs, and a few comments, brought up to date where reviews found them behind: what `Autoloads/` holds, how `Main` starts a conversation, where a conversation can live (directly in `Dialogue/Conversations/`, the only folder `ConversationLoader` reads), and which test checks an enemy's id
+- Two tests made strict: the one on a stick's strength now fails if `DirectionResolver` stops clamping it, and the one on the roster's references fails on a character referenced without a uid instead of skipping it. A copy of the enemy id test in `GameFlagsTests`, which `EnemyDataTests` already covers whole, is gone
 
 ### Removed
 

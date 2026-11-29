@@ -5,8 +5,9 @@ using System.Linq;
 /// <summary>
 /// Which flags a condition reads or an effect writes, with the type each use needs, and
 /// what is wrong with a use according to the flag catalogue. Shared by
-/// <see cref="DialogueValidator"/> and <see cref="WorldAccess"/>, so a flag misused in a
-/// conversation and one misused in <c>world_access.json</c> are reported in the same words.
+/// <see cref="DialogueValidator"/>, <see cref="WorldAccess"/> and <see cref="DebugPreset"/>,
+/// so a flag misused in a conversation, in <c>world_access.json</c> or in a preset is
+/// reported in the same words.
 /// </summary>
 public static class FlagUses
 {

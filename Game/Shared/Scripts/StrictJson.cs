@@ -5,7 +5,7 @@ using System.Text.Json;
 
 /// <summary>
 /// Strict reading of the game's JSON data files, shared by <see cref="ConversationReader"/>,
-/// <see cref="FlagCatalogue"/> and <see cref="WorldAccess"/>.
+/// <see cref="FlagCatalogue"/>, <see cref="WorldAccess"/> and <see cref="DebugPreset"/>.
 /// </summary>
 /// <remarks>
 /// Every object is read property by property instead of deserialized into a class. JSON
