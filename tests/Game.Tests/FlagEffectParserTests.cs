@@ -3,7 +3,7 @@ using Xunit;
 namespace GodotRPGProject.Tests;
 
 /// <summary>
-/// Exercises <see cref="FlagEffectParser"/>: the three shapes an effect can take, and
+/// Exercises <see cref="FlagEffectParser"/>: the five shapes an effect can take, and
 /// where it reports anything else.
 /// </summary>
 public class FlagEffectParserTests

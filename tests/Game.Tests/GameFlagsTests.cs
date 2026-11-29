@@ -8,8 +8,8 @@ using Xunit;
 namespace GodotRPGProject.Tests;
 
 /// <summary>
-/// Checks what the game's code and resources hand to the decision registry: every flag
-/// the code names, and the id of every enemy, whose fights the registry records.
+/// Checks every flag the game's code names against the catalogue. The enemies' ids, which
+/// the registry's history of fights records, are <see cref="EnemyDataTests"/>'s.
 /// </summary>
 /// <remarks>
 /// The flag search is textual, like <see cref="GameKeysTests"/>, but it looks for calls
@@ -68,37 +68,6 @@ public class GameFlagsTests
 		Assert.Contains("Main.cs", searched);
 		Assert.Contains("Autoloads/DecisionRegistry.cs", searched);
 		Assert.Equal("world.fantasy_closed", FlagCall.Match("state.SetFlag(\"world.fantasy_closed\", true);").Groups[2].Value);
-		Assert.Empty(problems);
-	}
-
-	[Fact]
-	public void EveryEnemy_HasAnIdOfItsOwn()
-	{
-		var idLine = new Regex("^Id = \"(.*)\"$", RegexOptions.Multiline);
-		var ids = new Dictionary<string, string>();
-		var problems = new List<string>();
-
-		foreach (string path in GameFiles(".tres"))
-		{
-			string text = File.ReadAllText(path);
-			string file = Path.GetRelativePath(ProjectFiles.GameDirectory, path);
-
-			if (!text.Contains("script_class=\"EnemyData\""))
-				continue;
-
-			Match match = idLine.Match(text);
-
-			if (!match.Success)
-				problems.Add($"{file}: no Id.");
-			else if (!DialogueNames.IsWord(match.Groups[1].Value))
-				problems.Add($"{file}: the Id '{match.Groups[1].Value}' is not a lowercase word.");
-			else if (!ids.TryAdd(match.Groups[1].Value, file))
-				problems.Add($"{file}: the Id '{match.Groups[1].Value}' is already {ids[match.Groups[1].Value]}'s.");
-		}
-
-		// The two placeholder enemies, so a broken search cannot pass as a game with none.
-		Assert.Contains("weak", ids.Keys);
-		Assert.Contains("strong", ids.Keys);
 		Assert.Empty(problems);
 	}
 }

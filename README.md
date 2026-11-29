@@ -66,10 +66,10 @@ The project follows a **feature-based** folder structure: each system has its ow
 godot-rpg-project/
 ├── .github/            # Issue/PR templates, CI, Dependabot
 ├── Game/               # res:// — the Godot project
-│   ├── Autoloads/      # global singletons: game state, decisions, party, debug tools
+│   ├── Autoloads/      # global singletons: game state, decisions, party
 │   ├── Characters/     # the characters, as resources
 │   ├── Combat/         # the fight overlay and its rules
-│   ├── Debug/          # the debug overlay and presets; debug builds only
+│   ├── Debug/          # the debug tools, their overlay and presets; debug builds only
 │   ├── Decisions/      # the decision registry and its flag catalogue
 │   ├── Dialogue/       # the dialogue format, its runner and its validators
 │   ├── Enemy/          # enemies, their groups and their data

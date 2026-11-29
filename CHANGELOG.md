@@ -45,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The license changed from MIT to the [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0).** From this change on, the project may be used, modified and shared for noncommercial purposes only, every copy must carry the license's terms and the `Required Notice` line at the top of `LICENSE`, and commercial use needs the maintainer's permission. Everything published before this change, the versions up to `v0.4.0` included, was released under MIT and stays available under it
 - The README's *License* section says what the new license allows and how to ask for commercial permission, and a new *Contributing* note says under which terms a contribution is accepted
 - Test dependency bumped by Dependabot: `Microsoft.NET.Test.Sdk` 18.11.0 -> 18.12.0
+- The docs, and a few comments, brought up to date where reviews found them behind: what `Autoloads/` holds, how `Main` starts a conversation, where a conversation can live (directly in `Dialogue/Conversations/`, the only folder `ConversationLoader` reads), and which test checks an enemy's id
+- Two tests made strict: the one on a stick's strength now fails if `DirectionResolver` stops clamping it, and the one on the roster's references fails on a character referenced without a uid instead of skipping it. A copy of the enemy id test in `GameFlagsTests`, which `EnemyDataTests` already covers whole, is gone
 
 ### Removed
 
@@ -53,6 +55,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **One push of the analog stick moved a menu several steps:** Godot sends a motion every time the stick moves, and every one past the deadzone read as a new press, so the combat screen, the status screen and a conversation's choices ended up on an option more or less at random. A push is now one press, as a key or a D-pad button is: it counts when the stick is pushed past half way, and the stick has to come back below 0.3 before it counts again, so a stick trembling at the threshold does not press twice. Keys, buttons and walking are unchanged
+- **A gradual push of the stick still moved a menu two steps, holding an arrow key ran along it, and Space chose a command in a fight:** Godot's own focus navigation read the stick before the menu counted a press, took every repeat of an arrow, and pressed the focused button on Space. Menus now keep those events from it, so the stick, the arrows and WASD move one step per press and Space does nothing in a menu. The debug overlay navigates as before
+- A stick let go while the debug overlay was open stayed pushed for the menu behind it, so the first push after closing the overlay did nothing
+- Closing the status screen with two keys in the same frame logged an error
 
 ## [0.4.0] - 2026-11-16
 

@@ -206,8 +206,9 @@ public class CharacterDataTests
 	[Fact]
 	public void ThePlaceholderProtagonist_StartsTheFantasyWorldWithTheStatsTheEnemiesAreTunedTo()
 	{
-		// The two enemies are tuned to 20 HP and 4 attack, which PlayerStats had until
-		// #90: one win and one loss. The protagonist fights with the same numbers.
+		// The demo's groups are tuned to 20 HP and 4 attack, which PlayerStats had until
+		// #90: alone, the protagonist wins demo_patrol and never demo_wall or
+		// demo_showcase (measured in #104 over 5000 seeds).
 		(CharacterValues hero, List<string> problems) = Read(CharacterFiles()["Characters/demo_hero.tres"]);
 
 		Assert.Empty(problems);

@@ -68,7 +68,7 @@ godot-rpg-project/
 │   │   │   └── with_friend.json           # starts in the Fantasy world with the friend recruited
 │   │   │
 │   │   ├── DebugArguments.cs (+.uid)      # engine-free: reads the arguments after -- on the command line
-│   │   ├── DebugOverlay.cs (+.uid)        # the overlay: flags, snapshots, jump and language
+│   │   ├── DebugOverlay.cs (+.uid)        # the overlay: jump, language, party, flags, snapshots and fights
 │   │   ├── DebugPreset.cs (+.uid)         # engine-free: reads a preset, checks it, applies it
 │   │   ├── DebugTools.cs (+.uid)          # global singleton: the startup preset, and F3 opens the overlay
 │   │   ├── DerivedStatsTable.cs (+.uid)   # engine-free: the derived stats the overlay shows
@@ -200,7 +200,7 @@ godot-rpg-project/
 │   │
 │   ├── UI/
 │   │   ├── DialogueBox.cs (+.uid)      # shows a conversation and reads its input
-│   │   ├── MenuInput.cs (+.uid)        # a menu's press: a key through Godot, a stick through StickPresses
+│   │   ├── MenuInput.cs (+.uid)        # a menu's press, and the events a menu keeps from Godot's navigation
 │   │   ├── MenuRules.cs (+.uid)        # engine-free: when the player's menu can open
 │   │   ├── ScreenFade.cs (+.uid)       # shared fade, used by combat and transitions
 │   │   ├── StatusScreen.cs (+.uid)     # the status screen: one party member at a time
@@ -287,12 +287,13 @@ godot-rpg-project/
 │       ├── FlagTokenizerTests.cs
 │       ├── FlagUsesTests.cs
 │       ├── Game.Tests.csproj
-│       ├── GameFlagsTests.cs       # every flag the code names is declared; every enemy has an id
+│       ├── GameFlagsTests.cs       # every flag the code names is declared
 │       ├── GameKeysTests.cs        # every key the game's code and scenes name has its text
 │       ├── InMemoryFlagStore.cs    # stand-in for the decision registry
 │       ├── InMemoryPartyStore.cs   # stand-in for the party, in dialogue tests
 │       ├── LocalizationValidatorTests.cs # includes the test that checks every table
 │       ├── MenuRulesTests.cs
+│       ├── MenusTests.cs           # every menu reads its stick, the overlay's guard and Godot's navigation in order
 │       ├── OrderEntryTests.cs
 │       ├── PartyEditsTests.cs
 │       ├── PartyProgressTests.cs
