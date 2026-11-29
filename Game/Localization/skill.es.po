@@ -1,0 +1,19 @@
+msgid ""
+msgstr ""
+"Language: es\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "skill.demo_spark"
+msgstr "Chispa"
+
+msgid "skill.demo_flurry"
+msgstr "Ráfaga"
+
+msgid "skill.demo_wave"
+msgstr "Oleada"
+
+msgid "skill.demo_mend"
+msgstr "Sanar"
+
+msgid "skill.demo_leech"
+msgstr "Absorber"

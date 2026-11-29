@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="SkillData" format=3]
+
+[ext_resource type="Script" uid="uid://bkgdfvs110x42" path="res://Skills/SkillData.cs" id="1_skill"]
+[ext_resource type="Script" uid="uid://yw2sdvt6xw80" path="res://Skills/EffectData.cs" id="2_effect"]
+
+[sub_resource type="Resource" id="Resource_effect1"]
+script = ExtResource("2_effect")
+Kind = 1
+Amount = 70
+
+[sub_resource type="Resource" id="Resource_effect2"]
+script = ExtResource("2_effect")
+Kind = 1
+Amount = 70
+
+[resource]
+script = ExtResource("1_skill")
+Id = "demo_flurry"
+NameKey = "skill.demo_flurry"
+ManaCost = 4
+Target = 1
+Effects = Array[ExtResource("2_effect")]([SubResource("Resource_effect1"), SubResource("Resource_effect2")])

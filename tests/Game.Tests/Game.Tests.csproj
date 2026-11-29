@@ -55,6 +55,10 @@
     <Compile Include="..\..\Game\Stats\LevelProgress.cs" Link="GameLogic\LevelProgress.cs" />
     <Compile Include="..\..\Game\Stats\ExperienceCurve.cs" Link="GameLogic\ExperienceCurve.cs" />
     <Compile Include="..\..\Game\Stats\ExperienceCurves.cs" Link="GameLogic\ExperienceCurves.cs" />
+    <Compile Include="..\..\Game\Skills\EffectKind.cs" Link="GameLogic\EffectKind.cs" />
+    <Compile Include="..\..\Game\Skills\SkillTarget.cs" Link="GameLogic\SkillTarget.cs" />
+    <Compile Include="..\..\Game\Skills\EffectValues.cs" Link="GameLogic\EffectValues.cs" />
+    <Compile Include="..\..\Game\Skills\SkillValues.cs" Link="GameLogic\SkillValues.cs" />
     <Compile Include="..\..\Game\Enemy\EnemyValues.cs" Link="GameLogic\EnemyValues.cs" />
     <Compile Include="..\..\Game\Enemy\EncounterValues.cs" Link="GameLogic\EncounterValues.cs" />
     <Compile Include="..\..\Game\Characters\CharacterValues.cs" Link="GameLogic\CharacterValues.cs" />
