@@ -36,12 +36,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An inventory per world, in the new `Inventory` autoload, with a starting inventory: three potions in the Fantasy world and one in the Nightmare. The debug overlay edits it, and its snapshots keep it
 - Placeholder content: five skills, a potion, and skills for the three characters and two of the enemies of `demo_showcase`
 - A Skills and Items section in `docs/CONVENTIONS.md`
+- **Losing a fight reloads the world as it was entered.** When the whole party is knocked out, the world starts again with its enemies back and the player at its spawn, and the party's health and mana and that world's items go back to what they were on entering it. In the Real and Fantasy worlds, a Game Over, the experience and levels earned there since go back too, as loading a save will; the Nightmare keeps them, since it saves all the time. Who is in the party and the flags stay as they are, the defeat stays in the history, and the world's opening conversation runs again. Until saving exists there is no Game Over screen, and the world's start stands in for the last save point
+- `DefeatRules`, engine-free: which outcome a defeat has in each world, and what of the party goes back
+- **One owner of the pause:** the `Pause` autoload, first under `[autoload]`, holds every reason the tree is paused for (a fight, a forced conversation, the menu and the debug overlay) and is the only code that pauses it. A test refuses any other script that does
+- **A fight can start from a debug preset or the command line:** `"fight"` or `--fight <group>` starts it once the game has faded in, in place of the world's opening conversation. `"seed"` or `--seed N` makes every fight of the run use the same seed, so a fight repeats from the seed it printed. The combat screen run on its own fights the group `--fight` names
+- A debug preset can set the health and mana of any character, and the items, in the world the run starts in (`"party"` and `"items"`). Nothing is cut to fit: a value out of range stops the game
+- Two presets for trying fights: `lose_to_the_wall.json`, which loses in any world, and `fight_patrol.json`, which wins with a member knocked out and the others hurt. Every preset of the project is now applied in a test, not only checked
+- The debug overlay sets a character's health and mana
+- A Defeat and Healing section and a Pause section in `docs/CONVENTIONS.md`
 
 ### Changed
 
 - Enemies have the seven base stats, fixed, with no level and no growth, instead of a health and an attack
 - **A member who goes down leaves the fight with 1 health point and 1 mana point,** or no mana if they have none, and gets no experience from it. Only the members standing at the end of a fight won receive its experience, whole
-- The whole party is healed after every fight, however it ends, until the rules of defeat and healing per world arrive
+- **Health and mana last from one fight to the next,** and come back in full on entering a world, for every character of the roster there, in the party or not. Nothing heals after a fight any more, a win or a flight included. Starting a run does not heal either, so what a debug preset sets stands
+- **While a fight is in progress, the debug overlay does not change the party or the items, nor restore a snapshot:** the fight holds its own copy of both and writes it back when it ends. The overlay says so, and unlocks when the fight ends, even while it is open
+- A fight's log says when its seed was fixed, and a debug preset prints each member's health and mana and the world's items
 - The history of fights records the group fought and each of its enemies, and its outcome is `Won`, `Lost` or `Fled` instead of a yes or no. The debug overlay lists a fight as `Fantasy, cycle 1: demo_patrol (weak, demo_clumsy), won`
 - `PartyState.PreviewAward` and `Award` can be told which members receive the experience
 - **An enemy the player still touches when the cooldown after a fight ends starts its fight then.** Before, a contact refused by the cooldown was never reported again, so a player who fled and stayed on the enemy, or who landed on one at a new world's spawn, stood on it with no fight. Stepping away before the cooldown ends still avoids it
@@ -70,6 +80,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A stick let go while the debug overlay was open stayed pushed for the menu behind it, so the first push after closing the overlay did nothing
 - Closing the status screen with two keys in the same frame logged an error
 - The damage pipeline accepted a kind of action that does not exist whenever the attack missed; it now refuses one before any roll
+- **With the debug overlay open during a fight's fade out, the world ran behind it:** the end of the fight unpaused the tree, and the player could walk. A forced conversation that started with the overlay open was unpaused when it closed, too. Both stay paused now
+- **A fight with nobody standing left the game paused on a black screen.** It is refused before anything pauses, with an error in the log, and a combat screen that fails to start is freed instead of pausing the game behind it
+- Restoring a snapshot with a missing list of flags, counters or fights failed halfway, or with a `NullReferenceException`; it is refused before anything changes
+- The result of a fight announced experience when nobody was left to receive it
+- The debug overlay's list of fights did not follow a restored snapshot with the same totals, its lists showed a row twice for a frame, the party panel was rebuilt several times for one press, and its unticked boxes could hardly be told from the panel
 
 ## [0.4.0] - 2026-11-16
 
