@@ -47,7 +47,6 @@ public partial class Main : Node2D
 	private ConversationKind? _conversationKind;
 	private Enemy _queuedEnemy;
 	private StatusScreen _menu;
-	private bool _menuPausedTheTree;
 
 	/// <summary>What is going on right now, for <see cref="ConversationRules"/> and <see cref="MenuRules"/> to decide on.</summary>
 	private GameActivity Activity => new(
@@ -255,7 +254,7 @@ public partial class Main : Node2D
 		_combat.CombatFinished += OnCombatFinished;
 
 		AddChild(_combat);
-		GetTree().Paused = true;
+		Pause.Instance.Add(PauseReason.Combat);
 	}
 
 	private void OnCombatFinished()
@@ -275,7 +274,10 @@ public partial class Main : Node2D
 		_combat = null;
 
 		StartCombatCooldown();
-		GetTree().Paused = false;
+
+		// The fight's reason only: the debug overlay, opened during the fade out, keeps the
+		// world stopped behind it until it closes.
+		Pause.Instance.Remove(PauseReason.Combat);
 
 		// Everything from here on comes last, on purpose. An exception thrown in a signal
 		// handler is logged and the game goes on, but the rest of the handler does not
@@ -413,7 +415,7 @@ public partial class Main : Node2D
 		AddChild(_dialogue);
 
 		if (ConversationRules.PausesWorld(kind))
-			GetTree().Paused = true;
+			Pause.Instance.Add(PauseReason.ForcedConversation);
 	}
 
 	private void OnConversationFinished()
@@ -426,7 +428,7 @@ public partial class Main : Node2D
 		_player.CanMove = true;
 
 		if (paused)
-			GetTree().Paused = false;
+			Pause.Instance.Remove(PauseReason.ForcedConversation);
 
 		// A fight requested during the conversation starts now, bypassing the guards that
 		// would have refused a new request: it was accepted when it arrived.
@@ -462,18 +464,14 @@ public partial class Main : Node2D
 		OpenMenu();
 	}
 
-	/// <summary>
-	/// Opens the status screen over the world and pauses the tree, remembering whether
-	/// it was this that paused it, as the debug overlay does.
-	/// </summary>
+	/// <summary>Opens the status screen over the world, and pauses the world behind it.</summary>
 	private void OpenMenu()
 	{
 		_menu = GD.Load<PackedScene>("res://UI/status_screen.tscn").Instantiate<StatusScreen>();
 		_menu.Closed += CloseMenu;
 		AddChild(_menu);
 
-		_menuPausedTheTree = !GetTree().Paused;
-		GetTree().Paused = true;
+		Pause.Instance.Add(PauseReason.Menu);
 	}
 
 	private void CloseMenu()
@@ -486,7 +484,6 @@ public partial class Main : Node2D
 		_menu.QueueFree();
 		_menu = null;
 
-		if (_menuPausedTheTree)
-			GetTree().Paused = false;
+		Pause.Instance.Remove(PauseReason.Menu);
 	}
 }

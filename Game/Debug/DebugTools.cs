@@ -12,10 +12,10 @@ using Godot;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Registered after <c>DecisionRegistry</c> and <c>Party</c> under <c>[autoload]</c>:
-/// autoloads enter the tree in that order, and this one needs the registry's state, and
-/// the party's for its snapshots. All of it runs in
-/// <c>_EnterTree</c>, before <c>Main</c> reads <c>GameState</c> from its own.
+/// Registered after <c>Pause</c>, <c>DecisionRegistry</c> and <c>Party</c> under
+/// <c>[autoload]</c>: autoloads enter the tree in that order, and this one needs the
+/// registry's state, the party's for its snapshots, and the pause for its overlay. All of
+/// it runs in <c>_EnterTree</c>, before <c>Main</c> reads <c>GameState</c> from its own.
 /// </para>
 /// <para>
 /// A preset that cannot be read or names a flag wrongly stops the game with exit code 1.
@@ -23,11 +23,10 @@ using Godot;
 /// started where it was asked to.
 /// </para>
 /// <para>
-/// The overlay pauses the tree while it is open, unless something else already had, and
-/// unpauses it when it closes only if it was the one that paused it. So a fight or a
-/// forced conversation stays paused behind it. The one gap: if a forced conversation
-/// starts while the overlay is open, which only a world's fade in can do, closing the
-/// overlay unpauses it.
+/// The overlay pauses the tree while it is open, through the <c>Pause</c> autoload,
+/// which holds every reason the tree is paused for. So closing it leaves the tree paused
+/// for a fight or a forced conversation behind it, one that started while it was open
+/// included, and a fight that ends behind it does not set the world running (#107).
 /// </para>
 /// </remarks>
 public partial class DebugTools : Node
@@ -42,7 +41,6 @@ public partial class DebugTools : Node
 	public delegate void OverlayClosedEventHandler();
 
 	private DebugOverlay _overlay;
-	private bool _pausedTheTree;
 
 	/// <summary>The snapshots taken from the overlay. Here and not in it, so they outlive closing it.</summary>
 	public SnapshotShelf Shelf { get; } = new();
@@ -80,14 +78,13 @@ public partial class DebugTools : Node
 			Open();
 	}
 
-	/// <summary>Opens the overlay over everything else, and pauses the tree if nothing had.</summary>
+	/// <summary>Opens the overlay over everything else, and pauses the tree.</summary>
 	public void Open()
 	{
 		if (IsOpen)
 			return;
 
-		_pausedTheTree = !GetTree().Paused;
-		GetTree().Paused = true;
+		Pause.Instance.Add(PauseReason.DebugOverlay);
 
 		// Under the root, after the main scene, so it is the last node in the tree. Godot
 		// hands _Input to the last node first.
@@ -95,7 +92,7 @@ public partial class DebugTools : Node
 		GetTree().Root.AddChild(_overlay);
 	}
 
-	/// <summary>Closes the overlay, and unpauses the tree if opening it paused it.</summary>
+	/// <summary>Closes the overlay, and unpauses the tree unless something else holds it paused.</summary>
 	public void Close()
 	{
 		if (!IsOpen)
@@ -104,8 +101,7 @@ public partial class DebugTools : Node
 		_overlay.QueueFree();
 		_overlay = null;
 
-		if (_pausedTheTree)
-			GetTree().Paused = false;
+		Pause.Instance.Remove(PauseReason.DebugOverlay);
 
 		EmitSignal(SignalName.OverlayClosed);
 	}

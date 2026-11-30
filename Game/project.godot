@@ -17,6 +17,7 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+Pause="*res://Autoloads/Pause.cs"
 GameState="*res://Autoloads/GameState.cs"
 DecisionRegistry="*res://Autoloads/DecisionRegistry.cs"
 Party="*res://Autoloads/Party.cs"
