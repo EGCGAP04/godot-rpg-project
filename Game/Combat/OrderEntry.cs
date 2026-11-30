@@ -105,7 +105,8 @@ public sealed record MemberMenu(CombatantId Member, bool CanMeditate, IReadOnlyL
 /// commands to the member before, whose order is forgotten (and whose item is free again),
 /// on the last step of that order: its target if it had one, its list if it came from one,
 /// and its commands if not. On the first member's commands there is nowhere to go, and
-/// nothing happens.
+/// nothing happens. <see cref="ChosenEntry"/> says which entry of the list the order came
+/// from, so the screen's focus lands back on it, whichever way the step was reached.
 /// </para>
 /// </remarks>
 public sealed class OrderEntry
@@ -208,6 +209,18 @@ public sealed class OrderEntry
 
 	/// <summary>Whether <see cref="Back"/> has somewhere to go.</summary>
 	public bool CanGoBack => Step is OrderStep.Target or OrderStep.SkillList or OrderStep.ItemList || (Step == OrderStep.Command && _orders.Count > 0);
+
+	/// <summary>
+	/// The entry of the list the member's order came from: the one chosen, while its target
+	/// is chosen and once back on the list from there, and the one of the order forgotten
+	/// by going back to the member before. Null at any other time, as on opening a list.
+	/// </summary>
+	/// <remarks>
+	/// For the screen to put the focus back on it. It is the order's, not the screen's: a
+	/// number the screen kept for itself was one for every member, so going back over a
+	/// member who had opened a list landed on the wrong entry (found in review).
+	/// </remarks>
+	public int? ChosenEntry { get; private set; }
 
 	/// <summary>The orders given so far, in the members' order; all of them once <see cref="Step"/> is <see cref="OrderStep.Complete"/>.</summary>
 	public IReadOnlyList<CombatOrder> Orders => _orders.AsReadOnly();
@@ -326,6 +339,7 @@ public sealed class OrderEntry
 				break;
 			default:
 				string id = entry.Skill.Id;
+				ChosenEntry = index;
 				AimOrGive(entry.Skill.Target, target => new SkillOrder(member, id, target), OrderStep.SkillList);
 				break;
 		}
@@ -352,6 +366,7 @@ public sealed class OrderEntry
 
 		CombatantId member = Member;
 		string id = entry.Item.Id;
+		ChosenEntry = index;
 		AimOrGive(entry.Item.Target, target => new ItemOrder(member, id, target), OrderStep.ItemList);
 	}
 
@@ -385,6 +400,7 @@ public sealed class OrderEntry
 
 			case OrderStep.SkillList or OrderStep.ItemList:
 				Step = OrderStep.Command;
+				ChosenEntry = null;
 				return true;
 		}
 
@@ -414,7 +430,23 @@ public sealed class OrderEntry
 				break;
 		}
 
+		ChosenEntry = EntryOf(forgotten);
 		return true;
+	}
+
+	/// <summary>The entry of the member's list an order of theirs came from, or null for one given from the commands.</summary>
+	private int? EntryOf(CombatOrder order)
+	{
+		int index = order switch
+		{
+			FocusOrder => Skills.ToList().FindIndex(entry => entry.Kind == SkillEntryKind.Focus),
+			MeditateOrder => Skills.ToList().FindIndex(entry => entry.Kind == SkillEntryKind.Meditate),
+			SkillOrder skill => Skills.ToList().FindIndex(entry => entry.Skill?.Id == skill.SkillId),
+			ItemOrder item => Items.ToList().FindIndex(entry => entry.Item.Id == item.ItemId),
+			_ => -1
+		};
+
+		return index >= 0 ? index : null;
 	}
 
 	private MemberMenu Menu => Step != OrderStep.Complete
@@ -453,6 +485,7 @@ public sealed class OrderEntry
 	{
 		_orders.Add(order);
 		_aimed = null;
+		ChosenEntry = null;
 		Step = _orders.Count == _members.Count ? OrderStep.Complete : OrderStep.Command;
 	}
 

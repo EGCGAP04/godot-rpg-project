@@ -236,6 +236,7 @@ godot-rpg-project/
 │   │
 │   ├── UI/
 │   │   ├── DialogueBox.cs (+.uid)      # shows a conversation and reads its input
+│   │   ├── GridFocus.cs (+.uid)        # engine-free: where the focus goes in a grid of entries
 │   │   ├── MenuInput.cs (+.uid)        # a menu's press, and the events a menu keeps from Godot's navigation
 │   │   ├── MenuRules.cs (+.uid)        # engine-free: when the player's menu can open
 │   │   ├── ScreenFade.cs (+.uid)       # shared fade, used by combat and transitions
@@ -330,6 +331,7 @@ godot-rpg-project/
 │       ├── Game.Tests.csproj
 │       ├── GameFlagsTests.cs       # every flag the code names is declared
 │       ├── GameKeysTests.cs        # every key the game's code and scenes name has its text
+│       ├── GridFocusTests.cs
 │       ├── InMemoryFlagStore.cs    # stand-in for the decision registry
 │       ├── InMemoryPartyStore.cs   # stand-in for the party, in dialogue tests
 │       ├── InventoryStateTests.cs

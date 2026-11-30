@@ -568,6 +568,7 @@ public class OrderEntryTests
 	[InlineData(1, OrderStep.ItemList)]
 	public void Back_ToAMemberWhoseOrderCameFromAList_WithNoTarget_LandsOnTheList(int which, OrderStep list)
 	{
+		// Focusing is the first entry of the skills, and the bombs the second of the items.
 		OrderEntry entry = Entry();
 
 		if (which == 0)
@@ -585,6 +586,7 @@ public class OrderEntryTests
 
 		Assert.Equal((list, P0), (entry.Step, entry.Member));
 		Assert.Empty(entry.Orders);
+		Assert.Equal(which, entry.ChosenEntry);
 	}
 
 	[Fact]
@@ -651,6 +653,122 @@ public class OrderEntryTests
 
 		Assert.Throws<InvalidOperationException>(() => entry.Back());
 		Assert.False(entry.CanGoBack);
+	}
+
+	// --- The entry chosen, for the focus ---
+
+	[Fact]
+	public void OpeningAList_HasNoEntryChosen()
+	{
+		OrderEntry entry = Entry();
+		Assert.Null(entry.ChosenEntry);
+
+		entry.Choose(CombatCommand.Skills);
+
+		Assert.Null(entry.ChosenEntry);
+	}
+
+	[Fact]
+	public void AnEntryAimedAtOne_StaysChosen_WhileItsTargetIsChosen_AndBackOnItsList()
+	{
+		OrderEntry entry = Entry();
+		entry.Choose(CombatCommand.Skills);
+		entry.ChooseSkill(2);
+		Assert.Equal(2, entry.ChosenEntry);
+
+		entry.Back();
+		Assert.Equal((OrderStep.SkillList, 2), (entry.Step, entry.ChosenEntry));
+
+		entry.Back();
+		Assert.Equal((OrderStep.Command, (int?)null), (entry.Step, entry.ChosenEntry));
+
+		entry.Choose(CombatCommand.Items);
+		entry.ChooseItem(0);
+		entry.Back();
+		Assert.Equal((OrderStep.ItemList, 0), (entry.Step, entry.ChosenEntry));
+	}
+
+	[Fact]
+	public void TheNextMember_HasNoEntryChosen()
+	{
+		OrderEntry entry = Entry();
+		entry.Choose(CombatCommand.Skills);
+		entry.ChooseSkill(2);
+		entry.ChooseTarget(E0);
+
+		Assert.Equal((OrderStep.Command, P1), (entry.Step, entry.Member));
+		Assert.Null(entry.ChosenEntry);
+	}
+
+	[Theory]
+	[InlineData(CombatCommand.Attack)]
+	[InlineData(CombatCommand.Skills)]
+	public void Back_OverAMemberWhoChoseSomethingElse_LandsOnTheEntryOfTheOrderBefore(CombatCommand next)
+	{
+		// Found in review: the screen kept one entry for every member, and the next member's
+		// command forgot it, so the focus came back to focusing instead of the spark.
+		OrderEntry entry = Entry();
+		entry.Choose(CombatCommand.Skills);
+		entry.ChooseSkill(2);
+		entry.ChooseTarget(E0);
+		entry.Choose(next);
+
+		while (entry.Member == P1)
+			entry.Back();
+
+		Assert.Equal((OrderStep.Target, 2), (entry.Step, entry.ChosenEntry));
+
+		entry.Back();
+		Assert.Equal((OrderStep.SkillList, 2), (entry.Step, entry.ChosenEntry));
+	}
+
+	[Fact]
+	public void Back_OverAMemberWhoChoseFromTheirOwnList_LandsOnTheEntryOfTheMemberBefore()
+	{
+		// Also found in review: the next member's entry took the place of the one before's.
+		OrderEntry entry = Entry();
+		entry.Choose(CombatCommand.Items);
+		entry.ChooseItem(1);
+		entry.Choose(CombatCommand.Items);
+		entry.ChooseItem(0);
+		Assert.Equal((P1, 0), (entry.Member, entry.ChosenEntry));
+
+		entry.Back();
+		entry.Back();
+		Assert.Equal((OrderStep.Command, P1, (int?)null), (entry.Step, entry.Member, entry.ChosenEntry));
+
+		entry.Back();
+		Assert.Equal((OrderStep.ItemList, P0, 1), (entry.Step, entry.Member, entry.ChosenEntry));
+	}
+
+	[Fact]
+	public void Back_ToAMemberWhoMeditated_LandsOnMeditating()
+	{
+		OrderEntry entry = Entry();
+		entry.Choose(CombatCommand.Defend);
+		entry.Choose(CombatCommand.Skills);
+		entry.ChooseSkill(1);
+
+		entry.Back();
+
+		Assert.Equal((OrderStep.SkillList, P1, 1), (entry.Step, entry.Member, entry.ChosenEntry));
+	}
+
+	[Theory]
+	[InlineData(CombatCommand.Attack)]
+	[InlineData(CombatCommand.Defend)]
+	public void Back_ToAMemberWhoseOrderCameFromTheCommands_HasNoEntryChosen(CombatCommand command)
+	{
+		OrderEntry entry = Entry();
+		entry.Choose(command);
+
+		if (command == CombatCommand.Attack)
+			entry.ChooseTarget(E0);
+
+		entry.Back();
+
+		Assert.Equal(P0, entry.Member);
+		Assert.Null(entry.ChosenEntry);
 	}
 
 	// --- What it refuses ---

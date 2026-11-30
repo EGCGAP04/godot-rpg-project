@@ -130,10 +130,6 @@ public partial class CombatScreen : CanvasLayer
 	private Control _listPanel;
 	private readonly List<Button> _listButtons = new();
 
-	// The entry of a list last chosen, for the focus to land on when the player comes back
-	// to that list from its target; -1 on opening a list.
-	private int _chosenEntry = -1;
-
 	private ScreenFade _fade;
 
 	public override void _Ready()
@@ -334,7 +330,6 @@ public partial class CombatScreen : CanvasLayer
 	private void Choose(CombatCommand command)
 	{
 		_entry.Choose(command);
-		_chosenEntry = -1;
 		AfterAChoice();
 	}
 
@@ -353,7 +348,6 @@ public partial class CombatScreen : CanvasLayer
 		else
 			_entry.ChooseItem(index);
 
-		_chosenEntry = index;
 		AfterAChoice();
 	}
 
@@ -531,15 +525,18 @@ public partial class CombatScreen : CanvasLayer
 		}
 	}
 
-	/// <summary>Gives the focus to the entry last chosen, coming back from its target, or else to the first that can be chosen.</summary>
+	/// <summary>
+	/// Gives the focus to the entry the member's order came from, coming back to the list
+	/// (<see cref="OrderEntry.ChosenEntry"/>), or else to the first that can be chosen.
+	/// </summary>
 	private void FocusEntry()
 	{
 		IReadOnlyList<(string Text, bool CanChoose)> entries = ListEntries();
 		int shown = Math.Min(entries.Count, ListSlots);
 
-		if (_chosenEntry >= 0 && _chosenEntry < shown && entries[_chosenEntry].CanChoose)
+		if (_entry.ChosenEntry is int chosen && chosen < shown && entries[chosen].CanChoose)
 		{
-			_listButtons[_chosenEntry].GrabFocus();
+			_listButtons[chosen].GrabFocus();
 			return;
 		}
 
@@ -554,40 +551,21 @@ public partial class CombatScreen : CanvasLayer
 	}
 
 	/// <summary>
-	/// Moves the focus one place in the grid, round its row or its column, passing over the
-	/// entries that cannot be chosen. If none can along the way, it stays.
+	/// Moves the focus one place in the grid, where <see cref="GridFocus"/> says: along the
+	/// entries for left and right, which win over up and down in the same event.
 	/// </summary>
 	private void MoveListFocus(int columns, int rows)
 	{
-		IReadOnlyList<(string Text, bool CanChoose)> entries = ListEntries();
-		int shown = Math.Min(entries.Count, ListSlots);
-
 		if (FocusedEntry() is not int current)
 		{
 			FocusEntry();
 			return;
 		}
 
-		int rowCount = (shown + ListColumns - 1) / ListColumns;
-		int column = current % ListColumns;
-		int row = current / ListColumns;
-		int steps = columns != 0 ? ListColumns : rowCount;
+		bool[] canChoose = ListEntries().Take(ListSlots).Select(entry => entry.CanChoose).ToArray();
 
-		for (int step = 1; step < steps; step++)
-		{
-			if (columns != 0)
-				column = (column + columns + ListColumns) % ListColumns;
-			else
-				row = (row + rows + rowCount) % rowCount;
-
-			int index = row * ListColumns + column;
-
-			if (index < shown && entries[index].CanChoose)
-			{
-				_listButtons[index].GrabFocus();
-				return;
-			}
-		}
+		if (current < canChoose.Length && (columns != 0 || rows != 0))
+			_listButtons[GridFocus.Move(canChoose, ListColumns, current, columns, columns != 0 ? 0 : rows)].GrabFocus();
 	}
 
 	private int? FocusedEntry()
