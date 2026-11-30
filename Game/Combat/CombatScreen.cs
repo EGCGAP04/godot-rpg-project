@@ -97,6 +97,14 @@ public partial class CombatScreen : CanvasLayer
 	/// <summary>What the fight left, once it is over. Null until then.</summary>
 	public CombatAftermath Aftermath { get; private set; }
 
+	/// <summary>
+	/// Whether the screen got through <c>_Ready</c>: set as its last step. An exception thrown
+	/// there is logged by Godot and does not reach whoever added the screen, so <c>Main</c>
+	/// reads this before pausing the world (#107), and frees a screen that never started
+	/// instead of leaving the game paused behind a black screen.
+	/// </summary>
+	public bool Started { get; private set; }
+
 	private Phase _phase = Phase.Transition;
 	private PartyState _party;
 	private CombatLineup _lineup;
@@ -197,6 +205,7 @@ public partial class CombatScreen : CanvasLayer
 		// ordered once the fade in has finished.
 		_phase = Phase.Transition;
 		_fade.FadeTo(ScreenFade.Clear, BeginOrders);
+		Started = true;
 	}
 
 	public override void _ExitTree()

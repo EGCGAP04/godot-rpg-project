@@ -85,7 +85,7 @@ public class CombatAftermathTests
 		CombatAftermath aftermath = TestFights.AFlight(HeroAndAbe(), lastGoesDownFirst: false);
 
 		Assert.False(aftermath.DefeatsTheEnemy);
-		Assert.False(aftermath.SendsThePlayerBack);
+		Assert.False(aftermath.IsTotalDefeat);
 	}
 
 	/// <summary>A loss: the hero, alone, takes <paramref name="damage"/> from the foe and goes down.</summary>

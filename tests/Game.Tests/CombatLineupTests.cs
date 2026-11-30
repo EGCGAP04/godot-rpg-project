@@ -268,4 +268,45 @@ public class CombatLineupTests
 	{
 		Assert.Throws<ArgumentNullException>(() => CombatLineup.For(PartyOfThree(), null, World.Fantasy, Group(Enemy("weak", 10))));
 	}
+
+	// --- Anyone standing (#107) ---
+
+	[Fact]
+	public void AnyoneStanding_WithOneMemberLeft_IsTrue()
+	{
+		PartyState party = PartyOfThree();
+		party.SetHealthPoints(Hero, World.Fantasy, 0);
+		party.SetHealthPoints("bea", World.Fantasy, 0);
+
+		Assert.True(CombatLineup.AnyoneStanding(party, World.Fantasy));
+	}
+
+	[Fact]
+	public void AnyoneStanding_WithEveryMemberAtZero_IsFalse_InThatWorldOnly()
+	{
+		PartyState party = PartyOfThree();
+
+		foreach (string id in party.Members)
+			party.SetHealthPoints(id, World.Fantasy, 0);
+
+		Assert.False(CombatLineup.AnyoneStanding(party, World.Fantasy));
+		Assert.True(CombatLineup.AnyoneStanding(party, World.Nightmare));
+	}
+
+	[Fact]
+	public void AnyoneStanding_AsksTheMembersOnly()
+	{
+		// Bea has health left, and is not in the party.
+		PartyState party = Party("bea");
+		party.SetHealthPoints(Hero, World.Fantasy, 0);
+
+		Assert.False(CombatLineup.AnyoneStanding(party, World.Fantasy));
+	}
+
+	[Fact]
+	public void AnyoneStanding_RefusesWhatIsMissing()
+	{
+		Assert.Throws<ArgumentNullException>(() => CombatLineup.AnyoneStanding(null, World.Fantasy));
+		Assert.Throws<ArgumentOutOfRangeException>(() => CombatLineup.AnyoneStanding(PartyOfThree(), (World)99));
+	}
 }

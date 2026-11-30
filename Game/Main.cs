@@ -14,11 +14,11 @@ using Godot;
 public partial class Main : Node2D
 {
 	/// <summary>
-	/// How long new combat triggers are ignored after a fight ends or a world is
-	/// swapped. After a fight it stops losing next to an enemy sitting on
-	/// <c>PlayerSpawn</c> from starting the next fight on the frame the player is moved
-	/// back there. After a swap it covers the equivalent case across worlds — see the
-	/// note on <see cref="SwapWorld"/>.
+	/// How long new combat triggers are ignored after a fight ends, or a world is swapped
+	/// or reloaded. After a win or a flight it keeps the enemy the player still touches from
+	/// starting the next fight at once; the contact is checked again when it ends. After a
+	/// swap or a reload it covers the phantom contact of #61, see the note on
+	/// <see cref="SwapWorld"/>. A defeat starts only the reload's.
 	/// </summary>
 	[Export]
 	public float CombatCooldown = 1.0f;
@@ -48,6 +48,13 @@ public partial class Main : Node2D
 	private Enemy _queuedEnemy;
 	private StatusScreen _menu;
 
+	// What the current world was entered with, given back on a defeat (#107): the whole
+	// party, and that world's inventory. Taken on entering a world, after its heal, and at
+	// startup, never on a reload: taken then, it would hold the items the lost fight spent
+	// and a party knocked out. In memory until M9 saves it.
+	private PartySnapshot _entryParty;
+	private InventorySnapshot _entryItems;
+
 	/// <summary>What is going on right now, for <see cref="ConversationRules"/> and <see cref="MenuRules"/> to decide on.</summary>
 	private GameActivity Activity => new(
 		InCombat: _combat != null || _pendingEnemy != null,
@@ -74,6 +81,11 @@ public partial class Main : Node2D
 		// for which one the run is in, so the first one is built from it like every
 		// other one after it.
 		EnterWorld(GameState.Instance.CurrentWorld);
+
+		// The startup preset is already applied: DebugTools, an autoload, applies it in its
+		// own _EnterTree, which runs before this one. So a run that starts in a world
+		// with a preset's health or items loses back to those.
+		RememberEntry(GameState.Instance.CurrentWorld);
 	}
 
 	public override void _Ready()
@@ -171,6 +183,7 @@ public partial class Main : Node2D
 		// (#107): the design's healing on switching worlds. Only here, on a transition, and
 		// never at startup, so what a debug preset sets stands.
 		Party.Instance.State.HealEveryone((World)world);
+		RememberEntry((World)world);
 		StartCombatCooldown();
 
 		_fade.FadeTo(ScreenFade.Clear, () =>
@@ -196,6 +209,62 @@ public partial class Main : Node2D
 
 		_player.GlobalPosition = next.PlayerSpawnPosition;
 		UpdateWorldLabel();
+	}
+
+	/// <summary>Takes the snapshot a defeat in this world goes back to.</summary>
+	private void RememberEntry(World world)
+	{
+		_entryParty = Party.Instance.State.TakeSnapshot();
+		_entryItems = Inventory.Instance.State.TakeSnapshot(world);
+	}
+
+	/// <summary>
+	/// Reloads the current world from its start after a defeat (#107): a new instance of its
+	/// scene, with its enemies back and the player at its spawn, and the party and that
+	/// world's items as they were on entering it, with or without the experience as
+	/// <paramref name="outcome"/> says. The run stays in the same world and cycle, so
+	/// nothing goes through <c>WorldChanged</c>.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// It is the phantom contact of #61 again, and at its worst: the enemy that won comes
+	/// back where it was, and the player was touching it. <see cref="OnCombatFinished"/>
+	/// set <c>_transitioning</c> before unpausing, and this starts the cooldown, as
+	/// <see cref="SwapWorld"/> does, so the contact is refused (measured headless).
+	/// </para>
+	/// <para>
+	/// The world label is rebuilt by <see cref="EnterWorld"/>, and the world's opening
+	/// conversation runs again once the fade in has finished, as on entering.
+	/// </para>
+	/// </remarks>
+	/// <param name="outcome">A <see cref="DefeatOutcome"/>, as an <c>int</c> because the call is deferred.</param>
+	private void RestartWorld(int outcome)
+	{
+		var defeat = (DefeatOutcome)outcome;
+		World world = GameState.Instance.CurrentWorld;
+
+		// M9 changes only the Game Over: its screen, and a load of the last save.
+		GD.Print(DefeatRules.KeepsTheExperience(defeat)
+			? $"Defeat in the {world} world: the level restarts as it was entered, keeping the experience."
+			: $"Game Over in the {world} world: no screen and no save until M9, so the world restarts as it was entered.");
+
+		_world.QueueFree();
+		RemoveChild(_world);
+		EnterWorld(world);
+		StartCombatCooldown();
+
+		_fade.FadeTo(ScreenFade.Clear, () =>
+		{
+			_transitioning = false;
+			StartOpeningConversation();
+		});
+
+		// Last, so a failure here, which the tests rule out, leaves the world reloaded and
+		// visible rather than a black screen with every exit closed. Not a new entry: the
+		// snapshot stays the one taken on entering.
+		PartyState party = Party.Instance.State;
+		party.Restore(DefeatRules.Restoring(party, _entryParty, world, defeat));
+		Inventory.Instance.State.Restore(_entryItems);
 	}
 
 	private PackedScene SceneFor(World world) => world switch
@@ -254,11 +323,34 @@ public partial class Main : Node2D
 	// The fight is against _pendingEnemy, set by whoever deferred the call.
 	private void StartCombat()
 	{
+		World world = GameState.Instance.CurrentWorld;
+
+		// Refused before the screen is built, so nothing pauses (#107). Only a debug preset
+		// or the debug overlay can leave nobody standing: whoever goes down leaves a fight with 1.
+		if (!CombatLineup.AnyoneStanding(Party.Instance.State, world))
+		{
+			GD.PushError($"Nobody in the party has health left in the {world} world, so the fight against {_pendingEnemy.Encounter.Id} is refused.");
+			_pendingEnemy = null;
+			return;
+		}
+
 		_combat = GD.Load<PackedScene>("res://Combat/combat_screen.tscn").Instantiate<CombatScreen>();
 		_combat.Encounter = _pendingEnemy.Encounter;
 		_combat.CombatFinished += OnCombatFinished;
 
 		AddChild(_combat);
+
+		// Paused only once the screen has started. Anything that stops its _Ready is logged by
+		// Godot and does not reach here, and a pause then would leave the game on a black screen.
+		if (!_combat.Started)
+		{
+			GD.PushError($"The combat screen against {_pendingEnemy.Encounter.Id} did not start, so the fight is dropped; the error before this one says why.");
+			_combat.QueueFree();
+			_combat = null;
+			_pendingEnemy = null;
+			return;
+		}
+
 		Pause.Instance.Add(PauseReason.Combat);
 	}
 
@@ -267,22 +359,51 @@ public partial class Main : Node2D
 		// Read now: the screen is freed below.
 		CombatAftermath aftermath = _combat.Aftermath;
 
-		// After a flight, neither: the enemy stays on the map, and the player where they are.
+		// A defeat reloads the world (#107). The screen faded its own cover to black before
+		// it finished, while this one is still clear: blacked out at once, before the screen
+		// goes, so the map never shows for a frame between the fight and the reload.
+		bool reload = aftermath.IsTotalDefeat;
+
+		if (reload)
+			_fade.SetAlpha(ScreenFade.Opaque);
+
+		// After a win the enemy is gone. After a defeat it is not freed either: the reload
+		// brings the whole world back. After a flight, the enemy stays on the map, and the
+		// player where they are.
 		if (aftermath.DefeatsTheEnemy)
 			_pendingEnemy.QueueFree();
-
-		if (aftermath.SendsThePlayerBack)
-			_player.GlobalPosition = _world.PlayerSpawnPosition;
 
 		_pendingEnemy = null;
 		_combat.QueueFree();
 		_combat = null;
 
-		StartCombatCooldown();
+		// The reload is a transition, through the guard every transition takes. Nothing can
+		// refuse it today: the fight is over, and no conversation, menu or transition can
+		// start during one. If something ever does, the world stays as it is.
+		if (reload && !ConversationRules.CanTransition(Activity))
+		{
+			GD.PushError("The world cannot be reloaded after the defeat now, so the player stays where they are.");
+			_fade.SetAlpha(ScreenFade.Clear);
+			reload = false;
+		}
+
+		// With a reload, the flag goes up before unpausing, so the first physics frame
+		// already refuses a contact; and the fight starts no cooldown of its own, since the
+		// reload starts one and two at once cut each other short (#66).
+		if (reload)
+			_transitioning = true;
+		else
+			StartCombatCooldown();
 
 		// The fight's reason only: the debug overlay, opened during the fade out, keeps the
 		// world stopped behind it until it closes.
 		Pause.Instance.Remove(PauseReason.Combat);
+
+		// Deferred, so it runs once this handler is done and the fight is written below, and
+		// asked for here, before anything that could fail, so a failure there cannot leave
+		// the screen black with every exit closed.
+		if (reload)
+			CallDeferred(MethodName.RestartWorld, (int)DefeatRules.For(aftermath.World));
 
 		// Everything from here on comes last, on purpose. An exception thrown in a signal
 		// handler is logged and the game goes on, but the rest of the handler does not
@@ -296,7 +417,8 @@ public partial class Main : Node2D
 		// for those standing. It is the award the screen announced: the aftermath's preview
 		// is the same computation, and the screen did not write the party. Nothing heals
 		// afterwards (#107): health and mana last from one fight to the next, and entering
-		// a world gives them back.
+		// a world gives them back. After a defeat the reload then puts back what the world
+		// was entered with.
 		aftermath.ApplyTo(party);
 
 		// The items the fight spent, after the party and before the history, which stays last.

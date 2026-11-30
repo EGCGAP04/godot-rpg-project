@@ -37,7 +37,7 @@ public sealed record MemberAftermath(string Id, int HealthPoints, int ManaPoints
 /// <para>
 /// What each ending means outside the fight is answered here, engine-free, so a test can
 /// put every <see cref="CombatResult"/> through it: <see cref="Outcome"/> for the history,
-/// and <see cref="DefeatsTheEnemy"/> and <see cref="SendsThePlayerBack"/> for the map.
+/// and <see cref="DefeatsTheEnemy"/> and <see cref="IsTotalDefeat"/> for the map.
 /// </para>
 /// <para>
 /// The party is written in one place, <see cref="ApplyTo(PartyState)"/>, once the fight is
@@ -86,8 +86,11 @@ public sealed class CombatAftermath
 		_ => throw Unknown()
 	};
 
-	/// <summary>Whether the player goes back to the world's spawn: after a loss. After a flight they stay where they are.</summary>
-	public bool SendsThePlayerBack => Result switch
+	/// <summary>
+	/// Whether the whole party went down: after a loss, which reloads the world from its
+	/// start (#107, <see cref="DefeatRules"/>). After a flight the player stays where they are.
+	/// </summary>
+	public bool IsTotalDefeat => Result switch
 	{
 		CombatResult.Lost => true,
 		CombatResult.Won or CombatResult.Fled => false,
