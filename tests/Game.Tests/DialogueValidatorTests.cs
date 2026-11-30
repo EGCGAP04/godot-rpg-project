@@ -55,6 +55,19 @@ public class DialogueValidatorTests
 	}
 
 	[Fact]
+	public void EveryConversationInTheProject_IsWhereTheGameLoadsItFrom()
+	{
+		// ConversationLoader reads Dialogue/Conversations/<id>.json and nothing under it,
+		// while the two tests above check every file below that folder, so a conversation in
+		// a subfolder would pass them and fail to load. Whether the game reads subfolders is
+		// M11's to decide; until it does, none may hold one (found in review).
+		ConversationFile[] files = ProjectFiles.ConversationFiles();
+
+		Assert.NotEmpty(files);
+		Assert.All(files, file => Assert.Equal("Dialogue/Conversations", file.Path[..file.Path.LastIndexOf('/')]));
+	}
+
+	[Fact]
 	public void AValidConversation_HasNoProblems()
 	{
 		Assert.Empty(Validate(Source("test", Valid)));
