@@ -101,6 +101,18 @@ public class CombatResultPagesTests
 	}
 
 	[Fact]
+	public void AnAwardNobodyReceives_SaysNothingAboutIt()
+	{
+		// Everyone left standing dismissed from the debug overlay during the fight: the award
+		// still has the fight's experience, and no member to give it to.
+		PartyState party = PartyOf("abe");
+		CombatAftermath aftermath = TestFights.AWinWhereTheLastGoesDown(party);
+		var nobody = new ExperienceAward(World.Fantasy, 7, Array.Empty<MemberGain>());
+
+		Assert.Equal(new[] { "WON", "Abe was down" }, CombatResultPages.Lines(aftermath, nobody, party.Roster, Translate));
+	}
+
+	[Fact]
 	public void Pages_HoldFourLinesEach()
 	{
 		PartyState party = PartyOf("abe", "bea", "cy");

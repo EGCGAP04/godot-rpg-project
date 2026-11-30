@@ -53,8 +53,10 @@ public static class CombatResultPages
 
 		var lines = new List<string> { translate(Won) };
 
-		// A world with no experience, or a fight that gives none, says nothing about it.
-		if (award.Experience > 0)
+		// A world with no experience, or a fight that gives none, says nothing about it; nor
+		// does an award nobody receives, when everyone left standing was dismissed from the
+		// debug overlay before the result.
+		if (award.Experience > 0 && award.Gains.Count > 0)
 			lines.Add(TextTemplate.Fill(translate(ExperienceGained), ("experience", award.Experience)));
 
 		foreach (MemberGain gain in award.Gains.Where(gain => gain.ReachesALevel))

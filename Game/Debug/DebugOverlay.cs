@@ -56,6 +56,12 @@ public partial class DebugOverlay : CanvasLayer
 		field.SetContentMarginAll(4);
 		panel.Theme.SetStylebox("normal", "LineEdit", field);
 
+		// The default unticked box is dark grey with a faint edge, and on this panel it could
+		// hardly be told from the background. Drawn like the text fields instead: their fill,
+		// inside their border. The ticked one is left as it is, since it stands out already.
+		panel.Theme.SetIcon("unchecked", "CheckBox", UntickedBox(FieldBorderColour));
+		panel.Theme.SetIcon("unchecked_disabled", "CheckBox", UntickedBox(FieldBorderColour.Darkened(0.4f)));
+
 		// Opaque: the default panel lets the world show through, and the check boxes were
 		// lost against the tiles behind them.
 		panel.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = PanelColour });
@@ -71,6 +77,31 @@ public partial class DebugOverlay : CanvasLayer
 		_state.FlagChanged += OnFlagChanged;
 		GameState.Instance.WorldChanged += OnWorldChanged;
 		_jumpWorld.CallDeferred(Control.MethodName.GrabFocus);
+	}
+
+	/// <summary>A box the size of Godot's own, filled like a text field and edged in <paramref name="border"/>.</summary>
+	private static ImageTexture UntickedBox(Color border)
+	{
+		const int Size = 16;
+		Image image = Image.CreateEmpty(Size, Size, false, Image.Format.Rgba8);
+		image.Fill(Colors.Transparent);
+		image.FillRect(new Rect2I(1, 1, Size - 2, Size - 2), border);
+		image.FillRect(new Rect2I(2, 2, Size - 4, Size - 4), FieldColour);
+		return ImageTexture.CreateFromImage(image);
+	}
+
+	/// <summary>
+	/// Empties a list the overlay rebuilds. Each row leaves the tree at once, and is freed at
+	/// the end of the frame: freed alone, it stayed for that frame beside the new ones, and
+	/// the list showed twice.
+	/// </summary>
+	private static void Empty(Node list)
+	{
+		foreach (Node child in list.GetChildren())
+		{
+			list.RemoveChild(child);
+			child.QueueFree();
+		}
 	}
 
 	public override void _ExitTree()
@@ -260,8 +291,7 @@ public partial class DebugOverlay : CanvasLayer
 
 	private void RefreshSnapshots()
 	{
-		foreach (Node child in _snapshotList.GetChildren())
-			child.QueueFree();
+		Empty(_snapshotList);
 
 		foreach (ShelvedSnapshot snapshot in DebugTools.Instance.Shelf.Snapshots)
 		{
@@ -270,7 +300,14 @@ public partial class DebugOverlay : CanvasLayer
 			row.AddChild(new Label { Text = $"{name}  ({snapshot.TakenAt.World}, cycle {snapshot.TakenAt.Cycle})", CustomMinimumSize = new Vector2(280, 0) });
 
 			var restore = new Button { Text = "Restore" };
-			restore.Pressed += () => DebugTools.Instance.Shelf.Restore(_state, Party.Instance.State, Inventory.Instance.State, name);
+			restore.Pressed += () =>
+			{
+				DebugTools.Instance.Shelf.Restore(_state, Party.Instance.State, Inventory.Instance.State, name);
+
+				// The list follows the totals' FlagChanged, and a snapshot with the same totals
+				// raises none, though its fights may be others.
+				RefreshFights();
+			};
 			row.AddChild(restore);
 
 			var delete = new Button { Text = "Delete" };
@@ -296,8 +333,7 @@ public partial class DebugOverlay : CanvasLayer
 
 	private void RefreshFights()
 	{
-		foreach (Node child in _fightList.GetChildren())
-			child.QueueFree();
+		Empty(_fightList);
 
 		if (_state.Combats.Count == 0)
 			_fightList.AddChild(new Label { Text = "none yet" });

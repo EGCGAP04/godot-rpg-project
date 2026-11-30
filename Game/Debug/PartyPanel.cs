@@ -35,6 +35,7 @@ public partial class PartyPanel : VBoxContainer
 	private Label _summary;
 	private GridContainer _derived;
 	private Label _message;
+	private bool _refreshQueued;
 
 	private string Character => _party.Roster.Characters[_character.Selected].Id;
 
@@ -58,14 +59,14 @@ public partial class PartyPanel : VBoxContainer
 		_message = new Label();
 		AddChild(_message);
 
-		_party.MembersChanged += Refresh;
+		_party.MembersChanged += QueueRefresh;
 		_party.ProgressChanged += OnProgressChanged;
 		Refresh();
 	}
 
 	public override void _ExitTree()
 	{
-		_party.MembersChanged -= Refresh;
+		_party.MembersChanged -= QueueRefresh;
 		_party.ProgressChanged -= OnProgressChanged;
 	}
 
@@ -120,10 +121,10 @@ public partial class PartyPanel : VBoxContainer
 	private void OnSelectionChanged()
 	{
 		_message.Text = "";
-		Refresh();
+		QueueRefresh();
 	}
 
-	private void OnProgressChanged(string id, World world) => Refresh();
+	private void OnProgressChanged(string id, World world) => QueueRefresh();
 
 	private void OnInPartyToggled(bool pressed)
 	{
@@ -133,7 +134,7 @@ public partial class PartyPanel : VBoxContainer
 		_message.Text = done ? "" : refusal;
 
 		// A refusal changes nothing and raises nothing, so the box is put back by hand.
-		Refresh();
+		QueueRefresh();
 	}
 
 	private void OnSetLevelPressed()
@@ -148,7 +149,7 @@ public partial class PartyPanel : VBoxContainer
 			_message.Text = refusal.Message;
 		}
 
-		Refresh();
+		QueueRefresh();
 	}
 
 	private void OnGivePressed()
@@ -159,12 +160,28 @@ public partial class PartyPanel : VBoxContainer
 			? $"The {World} world gives no experience."
 			: string.Create(CultureInfo.InvariantCulture, $"Gave {award.Experience} to each of: {string.Join(", ", award.Gains.Select(gain => gain.Id))}.");
 
-		Refresh();
+		QueueRefresh();
+	}
+
+	/// <summary>
+	/// Asks for <see cref="Refresh"/> once, at the end of the frame, however many times it is
+	/// asked for meanwhile. One press can raise many signals: a level is set by restoring a
+	/// whole snapshot, which raises one for every character and world it changed, and the
+	/// panel was rebuilt for each and once more after.
+	/// </summary>
+	private void QueueRefresh()
+	{
+		if (_refreshQueued)
+			return;
+
+		_refreshQueued = true;
+		CallDeferred(MethodName.Refresh);
 	}
 
 	/// <summary>Shows the chosen character in the chosen world as the party holds them now.</summary>
 	private void Refresh()
 	{
+		_refreshQueued = false;
 		CharacterValues character = _party.Roster.Get(Character);
 		CharacterProgress progress = _party.ProgressOf(character.Id, World);
 		BaseStats stats = _party.StatsOf(character.Id, World);
