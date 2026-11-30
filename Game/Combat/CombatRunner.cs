@@ -555,7 +555,7 @@ public sealed class CombatRunner
 		foreach (IGrouping<string, ItemOrder> asked in checkedOrders.Values.OfType<ItemOrder>().GroupBy(order => order.ItemId))
 		{
 			if (asked.Count() > _left[asked.Key])
-				throw new ArgumentException($"The orders use '{asked.Key}' {asked.Count()} times, and there are {_left[asked.Key]}.", nameof(orders));
+				throw new ArgumentException($"The orders ask for {asked.Count()} of '{asked.Key}', and there are {_left[asked.Key]}.", nameof(orders));
 		}
 
 		return checkedOrders;
@@ -639,6 +639,11 @@ public sealed class CombatRunner
 	}
 
 	/// <summary>A heal is chosen only when someone standing on its user's side is below their most.</summary>
+	/// <remarks>
+	/// A skill aimed at an ally is a heal because every effect aimed at an ally heals, which
+	/// <see cref="EffectValues.CheckList"/> requires. An effect for an ally that does not
+	/// heal, such as one that raises a stat, would have to change this too.
+	/// </remarks>
 	private bool WouldDoNothing(Combatant actor, SkillValues skill) =>
 		skill.Target == SkillTarget.OneAlly && Standing(OwnSide(actor)).All(ally => ally.HealthPoints == ally.Stats.HealthPoints);
 

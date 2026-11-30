@@ -123,7 +123,7 @@ public sealed class OrderEntry
 
 	/// <param name="members">Who needs an order, in order, with what the menu offers each: the runner's <see cref="CombatRunner.MembersToOrder"/>.</param>
 	/// <param name="foes">Whom they can attack: the enemies standing, in the group's order.</param>
-	/// <param name="items">The items the fight carries as the round starts: the runner's <see cref="CombatRunner.Items"/>. Those at 0 are left out.</param>
+	/// <param name="items">The items the fight carries as the round starts: the runner's <see cref="CombatRunner.Items"/>. Those at 0 are left out, and a count below 0 is refused.</param>
 	/// <param name="canFlee">Whether the fight can be fled: the runner's <see cref="CombatRunner.CanFlee"/>.</param>
 	public OrderEntry(IEnumerable<MemberMenu> members, IEnumerable<CombatantId> foes, IEnumerable<CarriedItem> items, bool canFlee)
 	{
@@ -154,6 +154,10 @@ public sealed class OrderEntry
 
 		if (carried.Any(entry => entry?.Item is null) || carried.Select(entry => entry.Item.Id).Distinct().Count() != carried.Length)
 			throw new ArgumentException("The items are each an item, once.", nameof(items));
+
+		// The runner never hands one over, but leaving it out with those at 0 would hide whatever did.
+		if (carried.Any(entry => entry.Count < 0))
+			throw new ArgumentException("An item's count is 0 or more.", nameof(items));
 
 		_members = Array.AsReadOnly(menus);
 		Allies = Array.AsReadOnly(ids);

@@ -160,6 +160,41 @@ public class CombatRunnerSkillsTests
 	}
 
 	[Fact]
+	public void AFocus_RaisesAFixedDamagesCritical_WhichReadsTheAttack()
+	{
+		// A focus leaves a fixed damage's base alone, but a critical's damage reads the
+		// attack (150 + attack / 5 + luck / 5), and while the focus lasts everything that
+		// reads it reads it raised (decided 2026-11-29). With an attack of 10 and a luck of
+		// 50, the critical is 162%; focused, with the attack at 15, it is 163%.
+		SkillValues blast = Skill("blast", 1, SkillTarget.OneFoe, Fixed(100));
+		var lucky = new CombatantSetup(
+			"speaker.someone",
+			TestTuning.Stats(healthPoints: 100, attackDamage: 10, manaPoints: 20, agility: 30, luck: 50, hitRate: 90),
+			100,
+			20,
+			1,
+			new[] { blast });
+
+		AttackResolved CriticalAfter(CombatOrder first)
+		{
+			// It lands, is not evaded, is critical, and does not vary.
+			var random = new ScriptedCombatRandom().EnemyMisses();
+			random.Percent(0).Percent(CombatRolls.Max).Percent(0).Percent(50);
+			random.EnemyMisses();
+			CombatRunner runner = Start(random, new[] { lucky }, Foe(500, 5, 10));
+
+			PlayRound(runner, first);
+			CombatEvent[] events = PlayRound(runner, Use(0, blast, E(0)));
+
+			random.RequireUsedUp();
+			return Assert.IsType<AttackResolved>(events[1]);
+		}
+
+		Assert.Equal(new AttackResolved(P(0), E(0), AttackResult.Hit(162, isCritical: true), 162, 338), CriticalAfter(new DefendOrder(P(0))));
+		Assert.Equal(new AttackResolved(P(0), E(0), AttackResult.Hit(163, isCritical: true), 163, 337), CriticalAfter(new FocusOrder(P(0))));
+	}
+
+	[Fact]
 	public void ASkillOnAnEnemyWhoWentDown_MovesToAnotherStandingOne_WithARoll()
 	{
 		var random = new ScriptedCombatRandom()

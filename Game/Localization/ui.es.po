@@ -84,9 +84,10 @@ msgstr "¡Golpe crítico! {attacker} golpea a {target}: {damage} de daño."
 msgid "ui.combat.log.missed"
 msgstr "{attacker} no le acierta a {target}."
 
-#. {attacker} and {target} are combatants' names.
+#. {attacker} and {target} are combatants' names. It follows a skill's or an item's
+#. line too, so it names no attack, as the miss's does not.
 msgid "ui.combat.log.evaded"
-msgstr "{target} esquiva el ataque de {attacker}."
+msgstr "{target} esquiva a {attacker}."
 
 #. {name} is a combatant's name.
 msgid "ui.combat.log.downed"

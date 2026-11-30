@@ -371,9 +371,9 @@ public class ItemDataTests
 	[Fact]
 	public void TheCatalogueAndTheStartingInventory_PointAtEachItemByTheUidItsFileHas()
 	{
-		// Today the item files have none, so every reference names its path alone; once the
-		// editor saves them, every reference has to carry the uid. ReadItemReference checks
-		// both, and the other tests here fail when it refuses one.
+		// A reference carries the uid its file has. A file written by hand has none until the
+		// editor saves it, so neither has a reference to it until then. ReadItemReference
+		// checks it, and the other tests here fail when it refuses one.
 		Dictionary<string, string> files = ItemFiles();
 
 		Assert.Empty(ReadCatalogue(ProjectFiles.ReadText("Items", "items.tres"), files).Problems);

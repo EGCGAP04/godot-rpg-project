@@ -827,4 +827,11 @@ public class OrderEntryTests
 		Assert.Throws<ArgumentException>(() => new OrderEntry(new[] { Menu(P0) }, new[] { E0 }, new[] { new CarriedItem(TestFights.Potion, 1), new CarriedItem(TestFights.Potion, 2) }, canFlee: true));
 		Assert.Throws<ArgumentException>(() => new OrderEntry(new[] { Menu(P0) }, new[] { E0 }, new CarriedItem[] { null }, canFlee: true));
 	}
+
+	[Fact]
+	public void Constructor_RefusesACountBelowNone()
+	{
+		// Found in review: it was left out with those at 0.
+		Assert.Throws<ArgumentException>(() => new OrderEntry(new[] { Menu(P0) }, new[] { E0 }, new[] { new CarriedItem(TestFights.Potion, -1) }, canFlee: true));
+	}
 }

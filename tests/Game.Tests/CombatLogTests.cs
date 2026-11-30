@@ -149,8 +149,8 @@ public class CombatLogTests
 	}
 
 	[Theory]
-	[InlineData("en", "Round 2|Enemy A hits Strong Enemy for 6.|Critical hit! Enemy B hits Strong Enemy for 12.|Enemy A misses Strong Enemy.|Strong Enemy evades Enemy B's attack.|Enemy B is knocked out.|Enemy A defends.|Enemy B focuses.|Enemy A meditates and recovers 2 MP.|The party tries to flee, but cannot get away.|Enemy A uses Spark.|Enemy B recovers 5 HP.|Enemy A recovers 4 HP.|Enemy A uses Potion.|Enemy B is knocked out: Potion goes unused.")]
-	[InlineData("es", "Ronda 2|Enemigo A golpea a Enemigo fuerte: 6 de daño.|¡Golpe crítico! Enemigo B golpea a Enemigo fuerte: 12 de daño.|Enemigo A no le acierta a Enemigo fuerte.|Enemigo fuerte esquiva el ataque de Enemigo B.|Enemigo B cae.|Enemigo A se defiende.|Enemigo B se concentra.|Enemigo A medita y recupera 2 PM.|El grupo intenta huir, pero no puede escapar.|Enemigo A usa Chispa.|Enemigo B recupera 5 PV.|Enemigo A recupera 4 PV.|Enemigo A usa Poción.|Enemigo B cayó: Poción no se usa.")]
+	[InlineData("en", "Round 2|Enemy A hits Strong Enemy for 6.|Critical hit! Enemy B hits Strong Enemy for 12.|Enemy A misses Strong Enemy.|Strong Enemy evades Enemy B.|Enemy B is knocked out.|Enemy A defends.|Enemy B focuses.|Enemy A meditates and recovers 2 MP.|The party tries to flee, but cannot get away.|Enemy A uses Spark.|Enemy B recovers 5 HP.|Enemy A recovers 4 HP.|Enemy A uses Potion.|Enemy B is knocked out: Potion goes unused.")]
+	[InlineData("es", "Ronda 2|Enemigo A golpea a Enemigo fuerte: 6 de daño.|¡Golpe crítico! Enemigo B golpea a Enemigo fuerte: 12 de daño.|Enemigo A no le acierta a Enemigo fuerte.|Enemigo fuerte esquiva a Enemigo B.|Enemigo B cae.|Enemigo A se defiende.|Enemigo B se concentra.|Enemigo A medita y recupera 2 PM.|El grupo intenta huir, pero no puede escapar.|Enemigo A usa Chispa.|Enemigo B recupera 5 PV.|Enemigo A recupera 4 PV.|Enemigo A usa Poción.|Enemigo B cayó: Poción no se usa.")]
 	public void WithTheGamesTables_EveryLineIsFilled(string locale, string expected)
 	{
 		Dictionary<string, string> texts = ProjectFiles.TranslationFiles()
