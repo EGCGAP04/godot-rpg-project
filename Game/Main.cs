@@ -166,6 +166,11 @@ public partial class Main : Node2D
 		RemoveChild(_world);
 
 		EnterWorld((World)world);
+
+		// Entering a world heals everyone there, the whole roster and not only the members
+		// (#107): the design's healing on switching worlds. Only here, on a transition, and
+		// never at startup, so what a debug preset sets stands.
+		Party.Instance.State.HealEveryone((World)world);
 		StartCombatCooldown();
 
 		_fade.FadeTo(ScreenFade.Clear, () =>
@@ -289,13 +294,10 @@ public partial class Main : Node2D
 
 		// What the fight left first: each member's health and mana, then the experience
 		// for those standing. It is the award the screen announced: the aftermath's preview
-		// is the same computation, and the screen did not write the party.
+		// is the same computation, and the screen did not write the party. Nothing heals
+		// afterwards (#107): health and mana last from one fight to the next, and entering
+		// a world gives them back.
 		aftermath.ApplyTo(party);
-
-		// The heal after the experience, so a level reached is full too. The whole party
-		// is healed after every fight, however it ended, until #107 gives each world its rules.
-		foreach (string id in party.Members)
-			party.FullHeal(id, world);
 
 		// The items the fight spent, after the party and before the history, which stays last.
 		// Spent is spent, however the fight ended.

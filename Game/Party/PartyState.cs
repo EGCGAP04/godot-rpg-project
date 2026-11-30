@@ -206,6 +206,37 @@ public sealed class PartyState : IPartyStore
 	}
 
 	/// <summary>
+	/// Gives every character of the roster, in the party or not, all their health points and
+	/// mana points back in a world. It is what entering a world does (#107), so someone who
+	/// left the party hurt does not come back with another visit's wounds. The events are
+	/// raised for those who changed, once everyone has their value.
+	/// </summary>
+	/// <exception cref="ArgumentOutOfRangeException">The world is not one of the three.</exception>
+	public void HealEveryone(World world)
+	{
+		if (!Enum.IsDefined(world))
+			throw new ArgumentOutOfRangeException(nameof(world), world, "There is no such world.");
+
+		var changed = new List<string>();
+
+		foreach (CharacterValues character in Roster.Characters)
+		{
+			CharacterProgress before = _progress[(character.Id, world)];
+			BaseStats stats = character.StatsAt(world, before.Level.Level);
+			CharacterProgress after = before with { HealthPoints = stats.HealthPoints, ManaPoints = stats.ManaPoints };
+
+			if (after == before)
+				continue;
+
+			_progress[(character.Id, world)] = after;
+			changed.Add(character.Id);
+		}
+
+		foreach (string id in changed)
+			ProgressChanged?.Invoke(id, world);
+	}
+
+	/// <summary>
 	/// What awarding this experience in a world would do to each member, without doing it.
 	/// In the Real world, which has no experience, nobody changes.
 	/// </summary>
