@@ -20,7 +20,8 @@ public class CombatTuningValuesTests
 			focusAttackPercent: 60,
 			focusRounds: 2,
 			meditatePercent: 30,
-			meditateMinimum: 4);
+			meditateMinimum: 4,
+			healMinimum: 5);
 
 		Assert.Equal(3, tuning.MinimumDamage);
 		Assert.Equal(12.5, tuning.DamageVariationPercent);
@@ -29,6 +30,7 @@ public class CombatTuningValuesTests
 		Assert.Equal(2, tuning.FocusRounds);
 		Assert.Equal(30, tuning.MeditatePercent);
 		Assert.Equal(4, tuning.MeditateMinimum);
+		Assert.Equal(5, tuning.HealMinimum);
 	}
 
 	[Fact]
@@ -42,6 +44,7 @@ public class CombatTuningValuesTests
 		Assert.NotEqual(TestTuning.Combat(), TestTuning.Combat(focusRounds: 4));
 		Assert.NotEqual(TestTuning.Combat(), TestTuning.Combat(meditatePercent: 26));
 		Assert.NotEqual(TestTuning.Combat(), TestTuning.Combat(meditateMinimum: 2));
+		Assert.NotEqual(TestTuning.Combat(), TestTuning.Combat(healMinimum: 2));
 	}
 
 	[Fact]
@@ -177,6 +180,16 @@ public class CombatTuningValuesTests
 	public void ATuningNobodyFilledIn_IsRefused()
 	{
 		// What a resource with every value left at its default would hand over.
-		Assert.Throws<ArgumentOutOfRangeException>(() => new CombatTuningValues(default, default, default, default, default, default, default));
+		Assert.Throws<ArgumentOutOfRangeException>(() => new CombatTuningValues(default, default, default, default, default, default, default, default));
+	}
+
+	[Theory]
+	[InlineData(0)]
+	[InlineData(-1)]
+	public void AHealWithNoMinimum_IsRefused(int healMinimum)
+	{
+		var thrown = Assert.Throws<ArgumentOutOfRangeException>(() => TestTuning.Combat(healMinimum: healMinimum));
+
+		Assert.Equal("healMinimum", thrown.ParamName);
 	}
 }

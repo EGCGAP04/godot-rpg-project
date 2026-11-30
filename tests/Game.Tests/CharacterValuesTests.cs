@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Xunit;
 
 namespace GodotRPGProject.Tests;
@@ -25,8 +26,31 @@ public class CharacterValuesTests
 		int realAge = 12,
 		StatGrowthValues real = null,
 		StatGrowthValues fantasy = null,
-		StatGrowthValues nightmare = null) =>
-		new(id, nameKey, realAge, real ?? Growth(7, 3, 1), fantasy ?? Growth(20, 4, 4), nightmare ?? Growth(15, 3, 3));
+		StatGrowthValues nightmare = null,
+		IEnumerable<SkillValues> realSkills = null,
+		IEnumerable<SkillValues> fantasySkills = null,
+		IEnumerable<SkillValues> nightmareSkills = null) =>
+		new(
+			id,
+			nameKey,
+			realAge,
+			real ?? Growth(7, 3, 1),
+			fantasy ?? Growth(20, 4, 4),
+			nightmare ?? Growth(15, 3, 3),
+			realSkills ?? TestRoster.NoSkills,
+			fantasySkills ?? TestRoster.NoSkills,
+			nightmareSkills ?? TestRoster.NoSkills);
+
+	private static SkillValues Skill(string id, SkillTarget target, EffectKind kind, int drainPercent = 0) =>
+		new(id, SkillValues.NameKeyOf(id), 3, target, new[] { new EffectValues(kind, 10, perLevelPercent: 0, drainPercent) });
+
+	private static readonly SkillValues Spark = Skill("spark", SkillTarget.OneFoe, EffectKind.AttackDamage);
+
+	private static readonly SkillValues Wave = Skill("wave", SkillTarget.AllFoes, EffectKind.FixedDamage);
+
+	private static readonly SkillValues Mend = Skill("mend", SkillTarget.OneAlly, EffectKind.HealthShare);
+
+	private static readonly SkillValues Leech = Skill("leech", SkillTarget.OneFoe, EffectKind.AttackDamage, drainPercent: 50);
 
 	[Fact]
 	public void Constructor_KeepsWhoTheCharacterIs()
@@ -142,9 +166,9 @@ public class CharacterValuesTests
 	{
 		StatGrowthValues growth = Growth(10);
 
-		Assert.Equal("real", Assert.Throws<ArgumentNullException>(() => new CharacterValues("a", "speaker.a", 12, null, growth, growth)).ParamName);
-		Assert.Equal("fantasy", Assert.Throws<ArgumentNullException>(() => new CharacterValues("a", "speaker.a", 12, growth, null, growth)).ParamName);
-		Assert.Equal("nightmare", Assert.Throws<ArgumentNullException>(() => new CharacterValues("a", "speaker.a", 12, growth, growth, null)).ParamName);
+		Assert.Equal("real", Assert.Throws<ArgumentNullException>(() => new CharacterValues("a", "speaker.a", 12, null, growth, growth, TestRoster.NoSkills, TestRoster.NoSkills, TestRoster.NoSkills)).ParamName);
+		Assert.Equal("fantasy", Assert.Throws<ArgumentNullException>(() => new CharacterValues("a", "speaker.a", 12, growth, null, growth, TestRoster.NoSkills, TestRoster.NoSkills, TestRoster.NoSkills)).ParamName);
+		Assert.Equal("nightmare", Assert.Throws<ArgumentNullException>(() => new CharacterValues("a", "speaker.a", 12, growth, growth, null, TestRoster.NoSkills, TestRoster.NoSkills, TestRoster.NoSkills)).ParamName);
 	}
 
 	[Fact]
@@ -163,5 +187,98 @@ public class CharacterValuesTests
 
 		// At the age of 5 it is 0.4: no health points.
 		Assert.Throws<ArgumentException>(() => Character(realAge: 5, real: Growth(0, 0.1m)));
+	}
+
+	// --- Skills, per world (#106) ---
+
+	[Fact]
+	public void ACharacter_HasTheSkillsOfEachWorld_InTheirOrder()
+	{
+		CharacterValues character = Character(realSkills: new[] { Wave }, fantasySkills: new[] { Spark, Mend }, nightmareSkills: new[] { Leech });
+
+		Assert.Equal(new[] { Wave }, character.SkillsIn(World.Real));
+		Assert.Equal(new[] { Spark, Mend }, character.SkillsIn(World.Fantasy));
+		Assert.Equal(new[] { Leech }, character.SkillsIn(World.Nightmare));
+		Assert.Throws<ArgumentOutOfRangeException>(() => character.SkillsIn((World)7));
+	}
+
+	[Fact]
+	public void ACharacter_MayHaveNoSkills()
+	{
+		Assert.Empty(Character().SkillsIn(World.Fantasy));
+	}
+
+	[Theory]
+	[InlineData("heal")]
+	[InlineData("drain")]
+	public void NoSkillThatHeals_IsInTheRealWorld(string which)
+	{
+		SkillValues healing = which == "heal" ? Mend : Leech;
+
+		var thrown = Assert.Throws<ArgumentException>(() => Character(realSkills: new[] { Spark, healing }));
+
+		Assert.Equal("realSkills", thrown.ParamName);
+		Assert.Contains($"'{healing.Id}'", thrown.Message);
+	}
+
+	[Fact]
+	public void SkillsThatHeal_AreInTheOtherWorlds()
+	{
+		CharacterValues character = Character(fantasySkills: new[] { Mend, Leech }, nightmareSkills: new[] { Leech, Mend });
+
+		Assert.Equal(2, character.SkillsIn(World.Nightmare).Count);
+	}
+
+	[Theory]
+	[InlineData(World.Real, "realSkills")]
+	[InlineData(World.Fantasy, "fantasySkills")]
+	[InlineData(World.Nightmare, "nightmareSkills")]
+	public void ASkill_IsNotTwiceInAWorld(World world, string parameter)
+	{
+		SkillValues[] twice = { Spark, Wave, Skill("spark", SkillTarget.OneFoe, EffectKind.FixedDamage) };
+
+		var thrown = Assert.Throws<ArgumentException>(() => Character(
+			realSkills: world == World.Real ? twice : null,
+			fantasySkills: world == World.Fantasy ? twice : null,
+			nightmareSkills: world == World.Nightmare ? twice : null));
+
+		Assert.Equal(parameter, thrown.ParamName);
+	}
+
+	[Fact]
+	public void TheSameSkill_IsInSeveralWorlds()
+	{
+		Assert.Equal(new[] { Spark }, Character(fantasySkills: new[] { Spark }, nightmareSkills: new[] { Spark }).SkillsIn(World.Nightmare));
+	}
+
+	[Fact]
+	public void AListOfSkills_IsNeededForEachWorld_WithNoEmptyEntry()
+	{
+		StatGrowthValues growth = Growth(10);
+
+		Assert.Equal("fantasySkills", Assert.Throws<ArgumentNullException>(() => new CharacterValues("a", "speaker.a", 12, growth, growth, growth, TestRoster.NoSkills, null, TestRoster.NoSkills)).ParamName);
+		Assert.Equal("nightmareSkills", Assert.Throws<ArgumentException>(() => Character(nightmareSkills: new[] { Spark, null })).ParamName);
+	}
+
+	[Fact]
+	public void ACharacter_KeepsTheirOwnCopyOfTheirSkills()
+	{
+		var skills = new List<SkillValues> { Spark };
+		CharacterValues character = Character(fantasySkills: skills);
+
+		skills.Add(Mend);
+
+		Assert.Equal(new[] { Spark }, character.SkillsIn(World.Fantasy));
+	}
+
+	[Fact]
+	public void TwoCharacters_WithTheSameValues_AreEqual_SkillsIncluded()
+	{
+		SkillValues sparkAgain = Skill("spark", SkillTarget.OneFoe, EffectKind.AttackDamage);
+
+		Assert.Equal(Character(fantasySkills: new[] { Spark }), Character(fantasySkills: new[] { sparkAgain }));
+		Assert.Equal(Character(fantasySkills: new[] { Spark }).GetHashCode(), Character(fantasySkills: new[] { sparkAgain }).GetHashCode());
+		Assert.NotEqual(Character(fantasySkills: new[] { Spark }), Character(nightmareSkills: new[] { Spark }));
+		Assert.NotEqual(Character(fantasySkills: new[] { Spark, Wave }), Character(fantasySkills: new[] { Wave, Spark }));
 	}
 }

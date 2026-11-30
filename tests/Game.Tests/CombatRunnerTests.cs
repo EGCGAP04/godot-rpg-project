@@ -55,17 +55,21 @@ public class CombatRunnerTests
 			"speaker.someone",
 			TestTuning.Stats(healthPoints: healthPoints, attackDamage: 10, manaPoints: mostMana, agility: agility, hitRate: 90),
 			healthPoints,
-			manaLeft);
+			manaLeft,
+			level: 1,
+			skills: TestRoster.NoSkills);
 
 	private static CombatantSetup Fighter(int healthPoints, int attackDamage, int agility, int armor = 0, int? healthLeft = null) =>
 		new(
 			"speaker.someone",
 			TestTuning.Stats(healthPoints: healthPoints, attackDamage: attackDamage, armor: armor, agility: agility, hitRate: 90),
 			healthLeft ?? healthPoints,
-			0);
+			0,
+			level: 1,
+			skills: TestRoster.NoSkills);
 
 	private static CombatRunner Start(ScriptedCombatRandom random, CombatantSetup[] party, CombatantSetup[] enemies, CombatTuningValues tuning = null, bool canFlee = true) =>
-		CombatRunner.Start(party, enemies, canFlee, TestTuning.Formulas(), tuning ?? TestTuning.Combat(), random);
+		CombatRunner.Start(party, enemies, TestFights.NoItems, canFlee, TestTuning.Formulas(), tuning ?? TestTuning.Combat(), random);
 
 	/// <summary>Submits the orders, answers every enemy attack as worked out, and hands over the round's events.</summary>
 	private static IReadOnlyList<CombatEvent> PlayRound(CombatRunner runner, params CombatOrder[] orders)
@@ -149,11 +153,12 @@ public class CombatRunnerTests
 		var random = new ScriptedCombatRandom();
 		CombatantSetup[] one = { Fighter(30, 10, 20) };
 
-		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(null, one, true, TestTuning.Formulas(), TestTuning.Combat(), random));
-		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, null, true, TestTuning.Formulas(), TestTuning.Combat(), random));
-		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, one, true, null, TestTuning.Combat(), random));
-		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, one, true, TestTuning.Formulas(), null, random));
-		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, one, true, TestTuning.Formulas(), TestTuning.Combat(), null));
+		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(null, one, TestFights.NoItems, true, TestTuning.Formulas(), TestTuning.Combat(), random));
+		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, null, TestFights.NoItems, true, TestTuning.Formulas(), TestTuning.Combat(), random));
+		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, one, null, true, TestTuning.Formulas(), TestTuning.Combat(), random));
+		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, one, TestFights.NoItems, true, null, TestTuning.Combat(), random));
+		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, one, TestFights.NoItems, true, TestTuning.Formulas(), null, random));
+		Assert.Throws<ArgumentNullException>(() => CombatRunner.Start(one, one, TestFights.NoItems, true, TestTuning.Formulas(), TestTuning.Combat(), null));
 	}
 
 	// --- A round ---
@@ -167,7 +172,7 @@ public class CombatRunnerTests
 		runner.SubmitOrders(new[] { Attack(0, 0) });
 
 		Assert.Equal(CombatStep.EnemyAttackPending, runner.Step);
-		Assert.Equal(new PendingEnemyAttack(E(0), P(0), AttackResult.Hit(7, isCritical: false)), runner.PendingAttack);
+		Assert.Equal(new PendingEnemyAttack(E(0), P(0), AttackResult.Hit(7, isCritical: false), SkillId: null), runner.PendingAttack);
 		Assert.Equal(new[] { 15 }, Health(runner.Enemies));
 		Assert.Equal(new[] { 30 }, Health(runner.Party));
 		Assert.Equal(1, runner.Round);
@@ -263,7 +268,7 @@ public class CombatRunnerTests
 		runner.SubmitOrders(new[] { Attack(0, 0) });
 
 		Assert.Equal(CombatStep.EnemyAttackPending, runner.Step);
-		Assert.Equal(new PendingEnemyAttack(E(0), P(0), AttackResult.Missed), runner.PendingAttack);
+		Assert.Equal(new PendingEnemyAttack(E(0), P(0), AttackResult.Missed, SkillId: null), runner.PendingAttack);
 
 		runner.AnswerEnemyAttack(0);
 
@@ -582,7 +587,7 @@ public class CombatRunnerTests
 
 		runner.SubmitOrders(new[] { Defend(0) });
 
-		Assert.Equal(new PendingEnemyAttack(E(0), P(0), AttackResult.Hit(10, isCritical: false)), runner.PendingAttack);
+		Assert.Equal(new PendingEnemyAttack(E(0), P(0), AttackResult.Hit(10, isCritical: false), SkillId: null), runner.PendingAttack);
 
 		IReadOnlyList<CombatEvent> events = runner.TakeEvents();
 		Assert.Equal(2, events.Count);
@@ -646,7 +651,7 @@ public class CombatRunnerTests
 
 		runner.SubmitOrders(new CombatOrder[] { Defend(0), Attack(1, 0) });
 
-		Assert.Equal(new PendingEnemyAttack(E(0), P(1), AttackResult.Hit(20, isCritical: false)), runner.PendingAttack);
+		Assert.Equal(new PendingEnemyAttack(E(0), P(1), AttackResult.Hit(20, isCritical: false), SkillId: null), runner.PendingAttack);
 		runner.AnswerEnemyAttack(20);
 		random.RequireUsedUp();
 	}
@@ -738,7 +743,7 @@ public class CombatRunnerTests
 	{
 		// 100 attack raised to 150. The critical damage reads the attack too: 150 + 150 / 5 +
 		// 100 / 5 = 200%, so 300. Read from the attack before the focus, it would be 190%, 285.
-		var lucky = new CombatantSetup("speaker.someone", TestTuning.Stats(healthPoints: 100, attackDamage: 100, agility: 30, luck: 100, hitRate: 90), 100, 0);
+		var lucky = new CombatantSetup("speaker.someone", TestTuning.Stats(healthPoints: 100, attackDamage: 100, agility: 30, luck: 100, hitRate: 90), 100, 0, level: 1, skills: TestRoster.NoSkills);
 		var random = new ScriptedCombatRandom()
 			.EnemyMisses()
 			.Percent(0).Percent(CombatRolls.Max).Percent(0).Percent(50).EnemyMisses();
@@ -1012,7 +1017,7 @@ public class CombatRunnerTests
 		Assert.Equal(2, events.Count);
 		Assert.IsType<RoundStarted>(events[0]);
 		Assert.Equal(new EscapeAttempted(false), events[1]);
-		Assert.Equal(new PendingEnemyAttack(E(0), P(1), AttackResult.Hit(7, isCritical: false)), runner.PendingAttack);
+		Assert.Equal(new PendingEnemyAttack(E(0), P(1), AttackResult.Hit(7, isCritical: false), SkillId: null), runner.PendingAttack);
 
 		runner.AnswerEnemyAttack(7);
 
@@ -1021,6 +1026,32 @@ public class CombatRunnerTests
 		Assert.Equal(CombatResult.Ongoing, runner.Result);
 		Assert.Equal(2, runner.Round);
 		Assert.Equal(new[] { 25 }, Health(runner.Enemies));
+		random.RequireUsedUp();
+	}
+
+	[Fact]
+	public void AFleeThatFails_CanEndInALoss_WhenTheEnemiesDownTheParty()
+	{
+		// The escape rate is 50 + 10 / 20 - 20 / 20 = 49.5, and the one member has 5 health.
+		var random = new ScriptedCombatRandom().Percent(50).Target(0, among: 1).Hit();
+		CombatRunner runner = Start(random, new[] { Fighter(5, 10, 10) }, new[] { Fighter(25, 7, 20) });
+
+		runner.SubmitOrders(new[] { Flee(0) });
+		runner.AnswerEnemyAttack(7);
+
+		IReadOnlyList<CombatEvent> events = runner.TakeEvents();
+		Assert.IsType<RoundStarted>(events[0]);
+		Assert.Equal(
+			new CombatEvent[]
+			{
+				new EscapeAttempted(false),
+				new AttackResolved(E(0), P(0), AttackResult.Hit(7, isCritical: false), 7, 0),
+				new CombatantDowned(P(0)),
+				new FightEnded(CombatResult.Lost)
+			},
+			events.Skip(1));
+		Assert.Equal(CombatStep.Finished, runner.Step);
+		Assert.Equal(CombatResult.Lost, runner.Result);
 		random.RequireUsedUp();
 	}
 
@@ -1050,7 +1081,7 @@ public class CombatRunnerTests
 	public void TheEscapeRate_IsTheStatFormulas_LuckIncluded()
 	{
 		// 100 luck on the member adds 10: 60.
-		var lucky = new CombatantSetup("speaker.someone", TestTuning.Stats(healthPoints: 30, attackDamage: 10, luck: 100, hitRate: 90), 30, 0);
+		var lucky = new CombatantSetup("speaker.someone", TestTuning.Stats(healthPoints: 30, attackDamage: 10, luck: 100, hitRate: 90), 30, 0, level: 1, skills: TestRoster.NoSkills);
 		var random = new ScriptedCombatRandom().Percent(59.9);
 		CombatRunner runner = Start(random, new[] { lucky }, new[] { Fighter(25, 7, 1) });
 

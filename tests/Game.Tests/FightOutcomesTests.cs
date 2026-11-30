@@ -80,6 +80,9 @@ public class FightOutcomesTests
 		Assert.Equal(counters.Length, counters.Distinct().Count());
 		Assert.Equal(counters, DecisionState.FightCounters);
 		Assert.All(counters, name => Assert.Equal(FlagType.Counter, catalogue.Flags[name].Type));
+
+		// A save slot carries them, and loading an earlier save of the slot rolls them back.
+		Assert.All(counters, name => Assert.Equal(FlagLifetime.Run, catalogue.Flags[name].Lifetime));
 		Assert.Equal(new[] { DecisionState.Wins, DecisionState.Losses, DecisionState.Escapes }, counters);
 	}
 
@@ -110,6 +113,24 @@ public class FightOutcomesTests
 	public void AnOutcomeThatDoesNotExist_HasNoCounter()
 	{
 		Assert.Throws<ArgumentOutOfRangeException>(() => DecisionState.CounterFor((FightOutcome)99));
+	}
+
+	// --- The party ---
+
+	[Fact]
+	public void EveryEnding_SaysWhatExperienceItGives()
+	{
+		// TestFights' groups are worth 7: only a win gives it.
+		Dictionary<CombatResult, long> experience = OneOfEach().ToDictionary(fight => fight.Key, fight => fight.Value.Experience);
+
+		Assert.Equal(
+			new Dictionary<CombatResult, long>
+			{
+				[CombatResult.Won] = 7,
+				[CombatResult.Lost] = 0,
+				[CombatResult.Fled] = 0
+			},
+			experience);
 	}
 
 	// --- The map and the screen ---

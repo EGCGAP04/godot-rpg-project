@@ -62,10 +62,16 @@ public partial class CombatTuning : Resource
 	[Export]
 	public int MeditateMinimum { get; set; }
 
+	[ExportGroup("Heal")]
+
+	/// <summary>The least health a heal of a share of the most health gives.</summary>
+	[Export]
+	public int HealMinimum { get; set; }
+
 	/// <summary>
 	/// The plain values the fight reads. Throws when a value is missing or wrong, naming
 	/// it, so a broken tuning stops whoever asks for it instead of reaching a fight.
 	/// </summary>
 	public CombatTuningValues ToValues() =>
-		new(MinimumDamage, DamageVariationPercent, DefendReductionPercent, FocusAttackPercent, FocusRounds, MeditatePercent, MeditateMinimum);
+		new(MinimumDamage, DamageVariationPercent, DefendReductionPercent, FocusAttackPercent, FocusRounds, MeditatePercent, MeditateMinimum, HealMinimum);
 }

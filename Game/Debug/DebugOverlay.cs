@@ -5,7 +5,8 @@ using Godot;
 
 /// <summary>
 /// The debug tooling's overlay (#75): where the run is, a jump to any world and cycle, the
-/// language, the party (#92, in <see cref="PartyPanel"/>), every flag of the catalogue with
+/// language, the party (#92, in <see cref="PartyPanel"/>), the items (#106, in
+/// <see cref="InventoryPanel"/>), every flag of the catalogue with
 /// its value, the snapshots, a reset of the persistent flags, and the history of fights. <see cref="DebugTools"/> opens and closes
 /// it; the rows are built here, from the catalogue, when it opens.
 /// </summary>
@@ -62,6 +63,7 @@ public partial class DebugOverlay : CanvasLayer
 		BuildPosition();
 		BuildLanguage();
 		BuildParty();
+		BuildItems();
 		BuildFlags();
 		BuildSnapshots();
 		BuildFights();
@@ -163,6 +165,14 @@ public partial class DebugOverlay : CanvasLayer
 		_content.AddChild(new PartyPanel());
 	}
 
+	// --- The items ---
+
+	private void BuildItems()
+	{
+		AddHeading("Items");
+		_content.AddChild(new InventoryPanel());
+	}
+
 	// --- Flags ---
 
 	private void BuildFlags()
@@ -220,7 +230,7 @@ public partial class DebugOverlay : CanvasLayer
 
 	private void BuildSnapshots()
 	{
-		AddHeading("Snapshots (cycle and run flags, the fights and the party)");
+		AddHeading("Snapshots (cycle and run flags, the fights, the party and the items)");
 
 		var row = new HBoxContainer();
 		_snapshotName = new LineEdit { PlaceholderText = "name, or empty for a number", CustomMinimumSize = new Vector2(200, 0) };
@@ -243,7 +253,7 @@ public partial class DebugOverlay : CanvasLayer
 	private void OnTakePressed()
 	{
 		var position = new CyclePosition(GameState.Instance.CurrentWorld, GameState.Instance.CurrentCycle);
-		DebugTools.Instance.Shelf.Take(_state, Party.Instance.State, position, _snapshotName.Text);
+		DebugTools.Instance.Shelf.Take(_state, Party.Instance.State, Inventory.Instance.State, position, _snapshotName.Text);
 		_snapshotName.Text = "";
 		RefreshSnapshots();
 	}
@@ -260,7 +270,7 @@ public partial class DebugOverlay : CanvasLayer
 			row.AddChild(new Label { Text = $"{name}  ({snapshot.TakenAt.World}, cycle {snapshot.TakenAt.Cycle})", CustomMinimumSize = new Vector2(280, 0) });
 
 			var restore = new Button { Text = "Restore" };
-			restore.Pressed += () => DebugTools.Instance.Shelf.Restore(_state, Party.Instance.State, name);
+			restore.Pressed += () => DebugTools.Instance.Shelf.Restore(_state, Party.Instance.State, Inventory.Instance.State, name);
 			row.AddChild(restore);
 
 			var delete = new Button { Text = "Delete" };

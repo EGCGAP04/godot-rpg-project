@@ -1,0 +1,19 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "skill.demo_spark"
+msgstr "Spark"
+
+msgid "skill.demo_flurry"
+msgstr "Flurry"
+
+msgid "skill.demo_wave"
+msgstr "Wave"
+
+msgid "skill.demo_mend"
+msgstr "Mend"
+
+msgid "skill.demo_leech"
+msgstr "Leech"

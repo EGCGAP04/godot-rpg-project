@@ -17,7 +17,7 @@ public class TurnOrderTests
 		Build(CombatantId.Enemy(position), agility, healthPoints);
 
 	private static Combatant Build(CombatantId id, int agility, int healthPoints) =>
-		new(id, new CombatantSetup("speaker.someone", TestTuning.Stats(healthPoints: 10, agility: agility), healthPoints, 0));
+		new(id, new CombatantSetup("speaker.someone", TestTuning.Stats(healthPoints: 10, agility: agility), healthPoints, 0, level: 1, skills: TestRoster.NoSkills));
 
 	private static CombatantId[] Order(ScriptedCombatRandom random, params Combatant[] combatants)
 	{

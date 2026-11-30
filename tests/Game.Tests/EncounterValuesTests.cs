@@ -11,12 +11,12 @@ namespace GodotRPGProject.Tests;
 public class EncounterValuesTests
 {
 	private static EnemyValues Enemy(string id, long experience = 5) =>
-		new(id, EnemyValues.NameKeyOf(id), TestTuning.Stats(healthPoints: 10), experience);
+		new(id, EnemyValues.NameKeyOf(id), TestTuning.Stats(healthPoints: 10), experience, attackWeight: 0, skills: TestFights.NoSkills);
 
 	[Fact]
 	public void Constructor_KeepsTheIdAndTheEnemiesInTheirOrder()
 	{
-		var encounter = new EncounterValues("demo_patrol", new[] { Enemy("zed"), Enemy("abe"), Enemy("moe") });
+		var encounter = new EncounterValues("demo_patrol", new[] { Enemy("zed"), Enemy("abe"), Enemy("moe") }, cannotFlee: false);
 
 		Assert.Equal("demo_patrol", encounter.Id);
 		Assert.Equal(new[] { "zed", "abe", "moe" }, encounter.Enemies.Select(enemy => enemy.Id));
@@ -25,7 +25,7 @@ public class EncounterValuesTests
 	[Fact]
 	public void AGroup_CanBeFled_UnlessItSaysOtherwise()
 	{
-		Assert.False(new EncounterValues("demo_pair", new[] { Enemy("weak") }).CannotFlee);
+		Assert.False(new EncounterValues("demo_pair", new[] { Enemy("weak") }, cannotFlee: false).CannotFlee);
 		Assert.True(new EncounterValues("demo_pair", new[] { Enemy("weak") }, cannotFlee: true).CannotFlee);
 	}
 
@@ -34,7 +34,7 @@ public class EncounterValuesTests
 	{
 		EnemyValues weak = Enemy("weak");
 
-		var encounter = new EncounterValues("demo_pair", new[] { weak, weak });
+		var encounter = new EncounterValues("demo_pair", new[] { weak, weak }, cannotFlee: false);
 
 		Assert.Equal(new[] { "weak", "weak" }, encounter.Enemies.Select(enemy => enemy.Id));
 	}
@@ -42,7 +42,7 @@ public class EncounterValuesTests
 	[Fact]
 	public void Experience_IsTheSumOfTheEnemies()
 	{
-		var encounter = new EncounterValues("demo_patrol", new[] { Enemy("a", 5), Enemy("b", 20), Enemy("b", 20) });
+		var encounter = new EncounterValues("demo_patrol", new[] { Enemy("a", 5), Enemy("b", 20), Enemy("b", 20) }, cannotFlee: false);
 
 		Assert.Equal(45, encounter.Experience);
 	}
@@ -52,7 +52,7 @@ public class EncounterValuesTests
 	[InlineData(4)]
 	public void AGroup_HasFromOneEnemyToFour(int size)
 	{
-		var encounter = new EncounterValues("demo_group", Enumerable.Repeat(Enemy("weak"), size));
+		var encounter = new EncounterValues("demo_group", Enumerable.Repeat(Enemy("weak"), size), cannotFlee: false);
 
 		Assert.Equal(size, encounter.Enemies.Count);
 		Assert.Equal(4, EncounterValues.MaximumSize);
@@ -63,7 +63,7 @@ public class EncounterValuesTests
 	[InlineData(5)]
 	public void AGroup_OfNoEnemiesOrOfTooMany_IsRefused(int size)
 	{
-		var thrown = Assert.Throws<ArgumentException>(() => new EncounterValues("demo_group", Enumerable.Repeat(Enemy("weak"), size)));
+		var thrown = Assert.Throws<ArgumentException>(() => new EncounterValues("demo_group", Enumerable.Repeat(Enemy("weak"), size), cannotFlee: false));
 
 		Assert.Equal("enemies", thrown.ParamName);
 	}
@@ -71,13 +71,13 @@ public class EncounterValuesTests
 	[Fact]
 	public void AnEmptyEntry_IsRefused()
 	{
-		Assert.Throws<ArgumentException>(() => new EncounterValues("demo_group", new[] { Enemy("weak"), null }));
+		Assert.Throws<ArgumentException>(() => new EncounterValues("demo_group", new[] { Enemy("weak"), null }, cannotFlee: false));
 	}
 
 	[Fact]
 	public void MissingEnemies_AreRefused()
 	{
-		Assert.Throws<ArgumentNullException>(() => new EncounterValues("demo_group", null));
+		Assert.Throws<ArgumentNullException>(() => new EncounterValues("demo_group", null, cannotFlee: false));
 	}
 
 	[Theory]
@@ -88,7 +88,7 @@ public class EncounterValuesTests
 	[InlineData("demo\n")]
 	public void AnId_ThatIsNotALowercaseWord_IsRefused(string id)
 	{
-		var thrown = Assert.Throws<ArgumentException>(() => new EncounterValues(id, new[] { Enemy("weak") }));
+		var thrown = Assert.Throws<ArgumentException>(() => new EncounterValues(id, new[] { Enemy("weak") }, cannotFlee: false));
 
 		Assert.Equal("id", thrown.ParamName);
 	}
@@ -96,14 +96,14 @@ public class EncounterValuesTests
 	[Fact]
 	public void ExperienceThatDoesNotFit_IsRefused_InsteadOfWrappingAround()
 	{
-		Assert.Throws<ArgumentException>(() => new EncounterValues("demo_group", new[] { Enemy("a", long.MaxValue), Enemy("b", 1) }));
+		Assert.Throws<ArgumentException>(() => new EncounterValues("demo_group", new[] { Enemy("a", long.MaxValue), Enemy("b", 1) }, cannotFlee: false));
 	}
 
 	[Fact]
 	public void TheEnemies_CannotBeChangedFromOutside()
 	{
 		EnemyValues[] given = { Enemy("weak"), Enemy("strong") };
-		var encounter = new EncounterValues("demo_group", given);
+		var encounter = new EncounterValues("demo_group", given, cannotFlee: false);
 
 		given[0] = Enemy("other");
 

@@ -1,14 +1,18 @@
+using System;
+using System.Collections.Generic;
 using Godot;
 
 /// <summary>
-/// One character, authored as a <c>.tres</c> resource: who they are, and how their stats
-/// grow in each of the three worlds. A new character is a new file, not new code.
+/// One character, authored as a <c>.tres</c> resource: who they are, how their stats grow
+/// in each of the three worlds, and the skills they have in each. A new character is a new
+/// file, not new code.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The three <see cref="StatGrowth"/> resources live inside the character's own file,
 /// as sub-resources: in the Inspector each one unfolds under its world. Levels and
-/// stats are independent per world, which is why there are three and not one.
+/// stats are independent per world, which is why there are three and not one. Skills
+/// vary by world as well: each list points at skill files under <c>Skills/</c>.
 /// </para>
 /// <para>
 /// The game never reads the stats from here. <see cref="ToValues"/> builds the plain
@@ -54,6 +58,16 @@ public partial class CharacterData : Resource
 	[Export]
 	public StatGrowth Nightmare { get; set; }
 
+	/// <summary>The skills the character has in the Real world, where none can heal. Usually none.</summary>
+	[Export]
+	public Godot.Collections.Array<SkillData> RealSkills { get; set; } = new();
+
+	[Export]
+	public Godot.Collections.Array<SkillData> FantasySkills { get; set; } = new();
+
+	[Export]
+	public Godot.Collections.Array<SkillData> NightmareSkills { get; set; } = new();
+
 	/// <summary>
 	/// The plain values the rules read. Throws when something is missing or wrong, naming
 	/// the character, so a broken file stops whoever asks for it instead of reaching the party.
@@ -64,5 +78,23 @@ public partial class CharacterData : Resource
 		realAge: RealAge,
 		real: Real?.ToValues(),
 		fantasy: Fantasy?.ToValues(),
-		nightmare: Nightmare?.ToValues());
+		nightmare: Nightmare?.ToValues(),
+		realSkills: SkillsOf(RealSkills, World.Real),
+		fantasySkills: SkillsOf(FantasySkills, World.Fantasy),
+		nightmareSkills: SkillsOf(NightmareSkills, World.Nightmare));
+
+	private List<SkillValues> SkillsOf(Godot.Collections.Array<SkillData> skills, World world)
+	{
+		var list = new List<SkillValues>();
+
+		foreach (SkillData skill in skills)
+		{
+			if (skill == null)
+				throw new ArgumentException($"The character '{Id}' has an empty entry among their skills in the {world} world.");
+
+			list.Add(skill.ToValues());
+		}
+
+		return list;
+	}
 }

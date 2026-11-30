@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3 uid="uid://dppum0huabce5"]
+
+[ext_resource type="Script" uid="uid://ojlrbrao8qal" path="res://Items/ItemData.cs" id="1_item"]
+[ext_resource type="Script" uid="uid://yw2sdvt6xw80" path="res://Skills/EffectData.cs" id="2_effect"]
+
+[sub_resource type="Resource" id="Resource_effect1"]
+script = ExtResource("2_effect")
+Kind = 4
+Amount = 15
+
+[resource]
+script = ExtResource("1_item")
+Id = "demo_potion"
+NameKey = "item.demo_potion"
+Target = 2
+Effects = Array[ExtResource("2_effect")]([SubResource("Resource_effect1")])

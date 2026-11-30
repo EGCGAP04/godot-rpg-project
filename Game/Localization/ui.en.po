@@ -11,17 +11,33 @@ msgstr "Attack"
 msgid "ui.combat.defend"
 msgstr "Defend"
 
-#. A combat command. Room for about twelve characters.
+#. A combat command, which opens the list of skills. Room for about twelve characters.
+msgid "ui.combat.skills"
+msgstr "Skills"
+
+#. A combat command, which opens the list of items. Room for about twelve characters.
+msgid "ui.combat.items"
+msgstr "Items"
+
+#. An entry of the list of skills. Room for about twelve characters.
 msgid "ui.combat.focus"
 msgstr "Focus"
 
-#. A combat command. Room for about twelve characters.
+#. An entry of the list of skills. Room for about twelve characters.
 msgid "ui.combat.meditate"
 msgstr "Meditate"
 
 #. A combat command. Room for about twelve characters.
 msgid "ui.combat.flee"
 msgstr "Flee"
+
+#. An entry of the list of skills, half the width of the log. {skill} is a skill's name (skill.*); {cost}, a number.
+msgid "ui.combat.skill_entry"
+msgstr "{skill}  {cost} MP"
+
+#. An entry of the list of items, half the width of the log. {item} is an item's name (item.*); {count}, how many are left.
+msgid "ui.combat.item_entry"
+msgstr "{item}  ×{count}"
 
 msgid "ui.combat.player_won"
 msgstr "Player wins."
@@ -42,7 +58,7 @@ msgstr "{name} reached level {level}."
 
 #. One line per character down at the end of a fight won. {name} is the character's name.
 msgid "ui.combat.was_down"
-msgstr "{name} was down and gains nothing."
+msgstr "{name} was knocked out and gains nothing."
 
 #. Two combatants of one kind told apart. {name} is the name; {letter}, A to D.
 msgid "ui.combat.name_with_letter"
@@ -68,13 +84,14 @@ msgstr "Critical hit! {attacker} hits {target} for {damage}."
 msgid "ui.combat.log.missed"
 msgstr "{attacker} misses {target}."
 
-#. {attacker} and {target} are combatants' names.
+#. {attacker} and {target} are combatants' names. It follows a skill's or an item's
+#. line too, so it names no attack, as the miss's does not.
 msgid "ui.combat.log.evaded"
-msgstr "{target} evades {attacker}'s attack."
+msgstr "{target} evades {attacker}."
 
 #. {name} is a combatant's name.
 msgid "ui.combat.log.downed"
-msgstr "{name} goes down."
+msgstr "{name} is knocked out."
 
 #. {name} is a member's name.
 msgid "ui.combat.log.defends"
@@ -90,6 +107,26 @@ msgstr "{name} meditates and recovers {mana} MP."
 
 msgid "ui.combat.log.escape_failed"
 msgstr "The party tries to flee, but cannot get away."
+
+#. {user} is a combatant's name; {skill}, a skill's name (skill.*).
+msgid "ui.combat.log.skill"
+msgstr "{user} uses {skill}."
+
+#. {user} is a combatant's name; {item}, an item's name (item.*).
+msgid "ui.combat.log.item"
+msgstr "{user} uses {item}."
+
+#. An item whose target was down before the turn. {target} is a combatant's name; {item}, an item's name (item.*).
+msgid "ui.combat.log.item_unused"
+msgstr "{target} is knocked out: {item} goes unused."
+
+#. {target} is a combatant's name; {health}, a number.
+msgid "ui.combat.log.healed"
+msgstr "{target} recovers {health} HP."
+
+#. A life steal. {user} is a combatant's name; {health}, a number.
+msgid "ui.combat.log.drained"
+msgstr "{user} recovers {health} HP."
 
 #. {world} is a world's name (world.*); {cycle}, a number.
 msgid "ui.hud.world_and_cycle"

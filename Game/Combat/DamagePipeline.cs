@@ -23,6 +23,11 @@ using System;
 /// miss, two for an evaded attack, four for a hit.
 /// </para>
 /// <para>
+/// <b>The base damage is handed in,</b> never read from the attacker: an attack hands its
+/// attack, and a skill or an item what its effect works out (<see cref="EffectAmounts"/>).
+/// The critical hit's damage and cap still read the attacker's stats, whatever the base.
+/// </para>
+/// <para>
 /// <b>Defending takes <see cref="CombatTuningValues.DefendReductionPercent"/> off what the
 /// armor left,</b> as a factor of its own: it is outside the armor's cap, so it is worth as
 /// much against a defender whose armor is already at the cap. It rolls nothing.
@@ -56,13 +61,25 @@ public sealed class DamagePipeline
 		_tuning = tuning ?? throw new ArgumentNullException(nameof(tuning));
 	}
 
+	/// <param name="baseDamage">
+	/// The damage before the variation, the critical hit, the armor and the defence: the
+	/// attacker's attack for an attack, unrounded for an effect. 0 or more.
+	/// </param>
 	/// <param name="defending">
 	/// Whether the defender defends this round. Asked of every call, never defaulted, so
 	/// no caller can forget it.
 	/// </param>
-	public AttackResult Resolve(BaseStats attacker, BaseStats defender, ActionKind kind, ICombatRandom random, bool defending)
+	public AttackResult Resolve(BaseStats attacker, BaseStats defender, double baseDamage, ActionKind kind, ICombatRandom random, bool defending)
 	{
 		ArgumentNullException.ThrowIfNull(random);
+
+		// Before any roll: the accuracy reads neither, so a wrong one would otherwise pass
+		// whenever the attack missed.
+		if (!Enum.IsDefined(kind))
+			throw new ArgumentOutOfRangeException(nameof(kind), kind, "There is no such kind of action.");
+
+		if (!double.IsFinite(baseDamage) || baseDamage < 0)
+			throw new ArgumentOutOfRangeException(nameof(baseDamage), baseDamage, "The base damage is a number of 0 or more.");
 
 		if (!ComesUp(_formulas.HitChance(attacker), random))
 			return AttackResult.Missed;
@@ -72,7 +89,7 @@ public sealed class DamagePipeline
 
 		bool isCritical = ComesUp(_formulas.CriticalChance(attacker, kind), random);
 
-		double damage = attacker.AttackDamage * VariationFactor(random.Percent());
+		double damage = baseDamage * VariationFactor(random.Percent());
 
 		if (isCritical)
 			damage *= _formulas.CriticalDamage(attacker, kind) / 100;

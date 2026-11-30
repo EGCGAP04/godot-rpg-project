@@ -56,25 +56,42 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "ui.combat.attack"
 
+[node name="SkillsButton" type="Button" parent="Commands" unique_id=1016054128]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "ui.combat.skills"
+
+[node name="ItemsButton" type="Button" parent="Commands" unique_id=366259795]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "ui.combat.items"
+
 [node name="DefendButton" type="Button" parent="Commands" unique_id=286784398]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "ui.combat.defend"
 
-[node name="FocusButton" type="Button" parent="Commands" unique_id=1016054128]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "ui.combat.focus"
-
-[node name="MeditateButton" type="Button" parent="Commands" unique_id=366259795]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "ui.combat.meditate"
-
 [node name="FleeButton" type="Button" parent="Commands" unique_id=1503459857]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "ui.combat.flee"
+
+[node name="ListPanel" type="Panel" parent="." unique_id=498440934]
+visible = false
+offset_left = 16.0
+offset_top = 80.0
+offset_right = 624.0
+offset_bottom = 232.0
+
+[node name="ListGrid" type="GridContainer" parent="ListPanel" unique_id=1727611450]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 600.0
+offset_bottom = 144.0
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
+columns = 2
 
 [node name="Members" type="HBoxContainer" parent="." unique_id=1453983390]
 offset_left = 16.0

@@ -11,17 +11,33 @@ msgstr "Atacar"
 msgid "ui.combat.defend"
 msgstr "Defenderse"
 
-#. A combat command. Room for about twelve characters.
+#. A combat command, which opens the list of skills. Room for about twelve characters.
+msgid "ui.combat.skills"
+msgstr "Habilidades"
+
+#. A combat command, which opens the list of items. Room for about twelve characters.
+msgid "ui.combat.items"
+msgstr "Objetos"
+
+#. An entry of the list of skills. Room for about twelve characters.
 msgid "ui.combat.focus"
 msgstr "Concentrarse"
 
-#. A combat command. Room for about twelve characters.
+#. An entry of the list of skills. Room for about twelve characters.
 msgid "ui.combat.meditate"
 msgstr "Meditar"
 
 #. A combat command. Room for about twelve characters.
 msgid "ui.combat.flee"
 msgstr "Huir"
+
+#. An entry of the list of skills, half the width of the log. {skill} is a skill's name (skill.*); {cost}, a number.
+msgid "ui.combat.skill_entry"
+msgstr "{skill}  {cost} PM"
+
+#. An entry of the list of items, half the width of the log. {item} is an item's name (item.*); {count}, how many are left.
+msgid "ui.combat.item_entry"
+msgstr "{item}  ×{count}"
 
 msgid "ui.combat.player_won"
 msgstr "Gana el jugador."
@@ -68,9 +84,10 @@ msgstr "¡Golpe crítico! {attacker} golpea a {target}: {damage} de daño."
 msgid "ui.combat.log.missed"
 msgstr "{attacker} no le acierta a {target}."
 
-#. {attacker} and {target} are combatants' names.
+#. {attacker} and {target} are combatants' names. It follows a skill's or an item's
+#. line too, so it names no attack, as the miss's does not.
 msgid "ui.combat.log.evaded"
-msgstr "{target} esquiva el ataque de {attacker}."
+msgstr "{target} esquiva a {attacker}."
 
 #. {name} is a combatant's name.
 msgid "ui.combat.log.downed"
@@ -90,6 +107,26 @@ msgstr "{name} medita y recupera {mana} PM."
 
 msgid "ui.combat.log.escape_failed"
 msgstr "El grupo intenta huir, pero no puede escapar."
+
+#. {user} is a combatant's name; {skill}, a skill's name (skill.*).
+msgid "ui.combat.log.skill"
+msgstr "{user} usa {skill}."
+
+#. {user} is a combatant's name; {item}, an item's name (item.*).
+msgid "ui.combat.log.item"
+msgstr "{user} usa {item}."
+
+#. An item whose target was down before the turn. {target} is a combatant's name; {item}, an item's name (item.*).
+msgid "ui.combat.log.item_unused"
+msgstr "{target} cayó: {item} no se usa."
+
+#. {target} is a combatant's name; {health}, a number.
+msgid "ui.combat.log.healed"
+msgstr "{target} recupera {health} PV."
+
+#. A life steal. {user} is a combatant's name; {health}, a number.
+msgid "ui.combat.log.drained"
+msgstr "{user} recupera {health} PV."
 
 #. {world} is a world's name (world.*); {cycle}, a number.
 msgid "ui.hud.world_and_cycle"

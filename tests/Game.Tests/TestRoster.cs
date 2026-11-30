@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 
 namespace GodotRPGProject.Tests;
@@ -9,6 +10,9 @@ namespace GodotRPGProject.Tests;
 internal static class TestRoster
 {
 	public const string Hero = "hero";
+
+	/// <summary>What a character with no skills in a world has there.</summary>
+	public static readonly SkillValues[] NoSkills = Array.Empty<SkillValues>();
 
 	/// <summary>A growth with health points and mana points only.</summary>
 	public static StatGrowthValues Growth(decimal healthPoints, decimal healthGrowth = 0, decimal manaPoints = 0, decimal manaGrowth = 0) => new(
@@ -26,7 +30,7 @@ internal static class TestRoster
 	/// 30 and 10 more in the Nightmare one. Mana points: none, 10 and 2 more, 6 and 3 more.
 	/// </summary>
 	public static CharacterValues Character(string id) =>
-		new(id, $"speaker.{id}", realAge: 12, real: Growth(40, 1), fantasy: Growth(20, 5, 10, 2), nightmare: Growth(30, 10, 6, 3));
+		new(id, $"speaker.{id}", realAge: 12, real: Growth(40, 1), fantasy: Growth(20, 5, 10, 2), nightmare: Growth(30, 10, 6, 3), realSkills: NoSkills, fantasySkills: NoSkills, nightmareSkills: NoSkills);
 
 	/// <summary>A roster with <see cref="Hero"/> as the protagonist, and the others in the order given.</summary>
 	public static CharacterRosterValues With(params string[] others) =>

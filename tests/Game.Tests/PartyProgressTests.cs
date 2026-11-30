@@ -49,7 +49,7 @@ public class PartyProgressTests
 	public void Constructor_ACharacterWhoseStatsDoNotFitAtTheHighestLevel_IsRefused()
 	{
 		// Fine at level 1, and past what a base stat holds at level 5, the Fantasy curve's highest.
-		var broken = new CharacterValues("abe", "speaker.abe", 12, TestRoster.Growth(40), TestRoster.Growth(20, 1_000_000_000), TestRoster.Growth(30));
+		var broken = new CharacterValues("abe", "speaker.abe", 12, TestRoster.Growth(40), TestRoster.Growth(20, 1_000_000_000), TestRoster.Growth(30), TestRoster.NoSkills, TestRoster.NoSkills, TestRoster.NoSkills);
 		var roster = new CharacterRosterValues(TestRoster.Character(Hero), new[] { broken });
 
 		var exception = Assert.Throws<ArgumentException>(() => new PartyState(roster, TestRoster.Curves()));
@@ -63,7 +63,7 @@ public class PartyProgressTests
 	public void Constructor_ChecksTheRealWorldAtTheAge_NotAtACurvesLevel()
 	{
 		// 2 billion at the age of 12 fits; at 13 it would not. Nobody gets older here.
-		var old = new CharacterValues("abe", "speaker.abe", 12, TestRoster.Growth(0, 180_000_000), TestRoster.Growth(20), TestRoster.Growth(30));
+		var old = new CharacterValues("abe", "speaker.abe", 12, TestRoster.Growth(0, 180_000_000), TestRoster.Growth(20), TestRoster.Growth(30), TestRoster.NoSkills, TestRoster.NoSkills, TestRoster.NoSkills);
 		var party = new PartyState(new CharacterRosterValues(TestRoster.Character(Hero), new[] { old }), TestRoster.Curves());
 
 		Assert.Equal(1_980_000_000, party.StatsOf("abe", World.Real).HealthPoints);

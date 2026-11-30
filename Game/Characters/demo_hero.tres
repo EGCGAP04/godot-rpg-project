@@ -2,6 +2,9 @@
 
 [ext_resource type="Script" uid="uid://bfjlb5q4nylok" path="res://Characters/CharacterData.cs" id="1_character"]
 [ext_resource type="Script" uid="uid://b5bocx4nil5jp" path="res://Stats/StatGrowth.cs" id="2_growth"]
+[ext_resource type="Script" uid="uid://bkgdfvs110x42" path="res://Skills/SkillData.cs" id="3_skill"]
+[ext_resource type="Resource" uid="uid://urll15r7cxam" path="res://Skills/demo_spark.tres" id="4_spark"]
+[ext_resource type="Resource" uid="uid://cdlc1017pk123" path="res://Skills/demo_wave.tres" id="5_wave"]
 
 [sub_resource type="Resource" id="Resource_fantasy"]
 script = ExtResource("2_growth")
@@ -55,3 +58,5 @@ RealAge = 12
 Real = SubResource("Resource_real")
 Fantasy = SubResource("Resource_fantasy")
 Nightmare = SubResource("Resource_nightmare")
+FantasySkills = Array[ExtResource("3_skill")]([ExtResource("4_spark"), ExtResource("5_wave")])
+NightmareSkills = Array[ExtResource("3_skill")]([ExtResource("4_spark")])

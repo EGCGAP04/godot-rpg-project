@@ -1,9 +1,11 @@
+using System;
+using System.Collections.Generic;
 using Godot;
 
 /// <summary>
 /// One kind of enemy, authored as a .tres Resource so a new enemy is a new file instead
 /// of new code or properties typed into a scene: its id, the key of its name, its seven
-/// base stats and the experience it gives.
+/// base stats, the experience it gives, and the skills it can use.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -68,17 +70,50 @@ public partial class EnemyData : Resource
 	[Export]
 	public long Experience { get; set; }
 
+	/// <summary>
+	/// How often the enemy chooses to attack, as a share against its skills' weights. An
+	/// enemy with no skills leaves it at 0 and only attacks; one with skills needs 1 or more.
+	/// </summary>
+	[Export]
+	public int AttackWeight { get; set; }
+
+	/// <summary>The skills the enemy can use, each pointing at a skill's file with its weight. Empty for an enemy that only attacks.</summary>
+	[Export]
+	public Godot.Collections.Array<EnemySkill> Skills { get; set; } = new();
+
 	/// <summary>This enemy as the plain values the rules of a fight read.</summary>
-	public EnemyValues ToValues() => new(
-		id: Id,
-		nameKey: NameKey,
-		stats: new BaseStats(
-			healthPoints: HealthPoints,
-			attackDamage: AttackDamage,
-			armor: Armor,
-			manaPoints: ManaPoints,
-			agility: Agility,
-			luck: Luck,
-			hitRate: HitRate),
-		experience: Experience);
+	public EnemyValues ToValues()
+	{
+		var skills = new List<EnemySkillValues>();
+
+		foreach (EnemySkill entry in Skills)
+		{
+			if (entry == null)
+				throw new ArgumentException($"The enemy '{Id}' has an empty entry among its skills.");
+
+			try
+			{
+				skills.Add(entry.ToValues());
+			}
+			catch (ArgumentException exception)
+			{
+				throw new ArgumentException($"The enemy '{Id}': {exception.Message}", exception);
+			}
+		}
+
+		return new EnemyValues(
+			id: Id,
+			nameKey: NameKey,
+			stats: new BaseStats(
+				healthPoints: HealthPoints,
+				attackDamage: AttackDamage,
+				armor: Armor,
+				manaPoints: ManaPoints,
+				agility: Agility,
+				luck: Luck,
+				hitRate: HitRate),
+			experience: Experience,
+			attackWeight: AttackWeight,
+			skills: skills);
+	}
 }

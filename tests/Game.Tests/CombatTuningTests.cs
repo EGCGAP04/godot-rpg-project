@@ -18,13 +18,13 @@ public class CombatTuningTests
 {
 	private static readonly string[] ExpectedProperties =
 	{
-		"MinimumDamage", "DamageVariationPercent", "DefendReductionPercent", "FocusAttackPercent", "FocusRounds", "MeditatePercent", "MeditateMinimum"
+		"MinimumDamage", "DamageVariationPercent", "DefendReductionPercent", "FocusAttackPercent", "FocusRounds", "MeditatePercent", "MeditateMinimum", "HealMinimum"
 	};
 
 	/// <summary>The values the resource holds as an <c>int</c>, which the file must write as whole numbers.</summary>
 	private static readonly string[] WholeNumbers =
 	{
-		"MinimumDamage", "DefendReductionPercent", "FocusAttackPercent", "FocusRounds", "MeditatePercent", "MeditateMinimum"
+		"MinimumDamage", "DefendReductionPercent", "FocusAttackPercent", "FocusRounds", "MeditatePercent", "MeditateMinimum", "HealMinimum"
 	};
 
 	private static string ResourceSource => ProjectFiles.ReadText("Combat", "CombatTuning.cs");
@@ -73,7 +73,8 @@ public class CombatTuningTests
 			(int)v["FocusAttackPercent"],
 			(int)v["FocusRounds"],
 			(int)v["MeditatePercent"],
-			(int)v["MeditateMinimum"]);
+			(int)v["MeditateMinimum"],
+			(int)v["HealMinimum"]);
 
 		// The pipeline works with it: a hit against armor that stops everything still does
 		// the minimum, so a tuning that builds but breaks the pipeline fails here.
@@ -87,6 +88,7 @@ public class CombatTuningTests
 		AttackResult result = pipeline.Resolve(
 			TestTuning.Stats(attackDamage: 1, hitRate: 100),
 			TestTuning.Stats(armor: 1_000_000),
+			baseDamage: 1,
 			ActionKind.Attack,
 			random,
 			defending: false);

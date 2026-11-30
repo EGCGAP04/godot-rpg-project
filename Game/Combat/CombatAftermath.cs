@@ -15,7 +15,7 @@ public sealed record MemberAftermath(string Id, int HealthPoints, int ManaPoints
 
 /// <summary>
 /// What a finished fight leaves behind, for the party: each member's health and mana, who
-/// is still standing, how it ended, and the experience it gives.
+/// is still standing, how it ended, the experience it gives, and the items it spent.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -40,17 +40,23 @@ public sealed record MemberAftermath(string Id, int HealthPoints, int ManaPoints
 /// and <see cref="DefeatsTheEnemy"/> and <see cref="SendsThePlayerBack"/> for the map.
 /// </para>
 /// <para>
-/// The party is written in one place, <see cref="ApplyTo"/>, once the fight is over; what
-/// the screen shows of it in the meantime comes from the runner.
+/// The party is written in one place, <see cref="ApplyTo(PartyState)"/>, once the fight is
+/// over, and the inventory in another, <see cref="ApplyTo(InventoryState)"/>; what the
+/// screen shows of them in the meantime comes from the runner.
+/// </para>
+/// <para>
+/// <b>An item spent is spent, however the fight ended:</b> a loss or a flight takes it out
+/// of the inventory as a win does.
 /// </para>
 /// </remarks>
 public sealed class CombatAftermath
 {
-	private CombatAftermath(CombatLineup lineup, CombatResult result, IReadOnlyList<MemberAftermath> members)
+	private CombatAftermath(CombatLineup lineup, CombatResult result, IReadOnlyList<MemberAftermath> members, IReadOnlyList<ItemCount> itemsSpent)
 	{
 		Lineup = lineup;
 		Result = result;
 		Members = members;
+		ItemsSpent = itemsSpent;
 		Standing = Array.AsReadOnly(members.Where(member => !member.WentDown).Select(member => member.Id).ToArray());
 	}
 
@@ -62,8 +68,6 @@ public sealed class CombatAftermath
 
 	/// <summary>How the fight ended: won, lost or fled, never <see cref="CombatResult.Ongoing"/>.</summary>
 	public CombatResult Result { get; }
-
-	public bool Won => Result == CombatResult.Won;
 
 	/// <summary>How the fight ended, as the decision registry's history records it.</summary>
 	public FightOutcome Outcome => Result switch
@@ -96,12 +100,23 @@ public sealed class CombatAftermath
 	/// <summary>The ids of the members who did not go down, in the party's order. Empty after a loss.</summary>
 	public IReadOnlyList<string> Standing { get; }
 
-	/// <summary>The experience the fight gives each member standing: the group's, after a win, and 0 after a loss.</summary>
-	public long Experience => Won ? Lineup.Encounter.Experience : 0;
+	/// <summary>How many of each item the fight spent, in the order it carried them, for those it spent any of.</summary>
+	public IReadOnlyList<ItemCount> ItemsSpent { get; }
+
+	/// <summary>
+	/// The experience the fight gives each member standing: the group's after a win, and
+	/// none after a loss or a flight.
+	/// </summary>
+	public long Experience => Result switch
+	{
+		CombatResult.Won => Lineup.Encounter.Experience,
+		CombatResult.Lost or CombatResult.Fled => 0,
+		_ => throw Unknown()
+	};
 
 	/// <summary>Reads what a finished fight left.</summary>
 	/// <exception cref="InvalidOperationException">The fight is not over.</exception>
-	/// <exception cref="ArgumentException">The runner is not fighting this lineup: its sides are not the lineup's.</exception>
+	/// <exception cref="ArgumentException">The runner is not fighting this lineup: its sides, or the items it carries, are not the lineup's.</exception>
 	public static CombatAftermath Of(CombatLineup lineup, CombatRunner runner)
 	{
 		ArgumentNullException.ThrowIfNull(lineup);
@@ -112,6 +127,9 @@ public sealed class CombatAftermath
 
 		CheckSide(runner.Party, lineup.Party, "party");
 		CheckSide(runner.Enemies, lineup.Enemies, "enemies");
+
+		if (!runner.Items.Select(carried => carried.Item.Id).SequenceEqual(lineup.Items.Select(carried => carried.Item.Id)))
+			throw new ArgumentException("The runner's items are not the lineup's.", nameof(runner));
 
 		var members = new List<MemberAftermath>();
 
@@ -125,11 +143,11 @@ public sealed class CombatAftermath
 				: new MemberAftermath(id, member.HealthPoints, member.ManaPoints, WentDown: false));
 		}
 
-		return new CombatAftermath(lineup, runner.Result, members.AsReadOnly());
+		return new CombatAftermath(lineup, runner.Result, members.AsReadOnly(), runner.ItemsSpent);
 	}
 
 	/// <summary>
-	/// What <see cref="ApplyTo"/> will award, without changing anything: for the screen to
+	/// What <see cref="ApplyTo(PartyState)"/> will award, without changing anything: for the screen to
 	/// announce before the party receives it.
 	/// </summary>
 	public ExperienceAward PreviewAward(PartyState party)
@@ -159,6 +177,20 @@ public sealed class CombatAftermath
 		}
 
 		return party.Award(World, Experience, Recipients(party));
+	}
+
+	/// <summary>Takes the items the fight spent out of its world's inventory.</summary>
+	/// <remarks>
+	/// The inventory is not supposed to change while a fight is on, but the debug overlay can
+	/// open over one and take items out: an item with fewer left than were spent goes to 0
+	/// instead of making it fail.
+	/// </remarks>
+	public void ApplyTo(InventoryState inventory)
+	{
+		ArgumentNullException.ThrowIfNull(inventory);
+
+		foreach (ItemCount spent in ItemsSpent)
+			inventory.Spend(World, spent.Id, Math.Min(spent.Count, inventory.CountOf(World, spent.Id)));
 	}
 
 	private IEnumerable<string> Recipients(PartyState party) => Standing.Where(party.IsMember).ToArray();

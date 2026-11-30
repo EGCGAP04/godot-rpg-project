@@ -47,6 +47,40 @@ public sealed record Meditated(CombatantId Member, int Recovered, int ManaAfter)
 /// </param>
 public sealed record AttackResolved(CombatantId Attacker, CombatantId Target, AttackResult Result, int DamageTaken, int HealthAfter) : CombatEvent;
 
+/// <summary>
+/// A combatant used a skill and paid for it, on their turn. What it did follows: an
+/// <see cref="AttackResolved"/> for each hit, a <see cref="Healed"/> for each heal.
+/// </summary>
+/// <param name="ManaAfter">The mana the user has now. Whoever shows the fight copies it.</param>
+public sealed record SkillUsed(CombatantId User, string SkillId, int ManaAfter) : CombatEvent;
+
+/// <summary>
+/// A member used an item and spent it, on their turn. What it did follows, as a skill's
+/// does: an <see cref="AttackResolved"/> for each hit, a <see cref="Healed"/> for each heal.
+/// </summary>
+/// <param name="Left">How many of the item the fight still carries.</param>
+public sealed record ItemUsed(CombatantId User, string ItemId, int Left) : CombatEvent;
+
+/// <summary>
+/// A member's item was not used, on their turn, because its target went down before it: the
+/// item is not spent, and goes back to the fight's.
+/// </summary>
+public sealed record ItemUnused(CombatantId User, string ItemId, CombatantId Target) : CombatEvent;
+
+/// <summary>A heal reached its target, from a skill or an item.</summary>
+/// <param name="Amount">The health the target got back: 0 for a target already at their most.</param>
+/// <param name="HealthAfter">The target's health now. Whoever shows the fight copies it.</param>
+public sealed record Healed(CombatantId User, CombatantId Target, int Amount, int HealthAfter) : CombatEvent;
+
+/// <summary>
+/// A hit's life steal, right after its <see cref="AttackResolved"/> and before its target
+/// goes down, so the hit that ends a fight steals too. Every hit of an effect that steals
+/// life has one, even when it steals nothing.
+/// </summary>
+/// <param name="Amount">The health the user got back: 0 for a hit that did nothing, or a user at their most.</param>
+/// <param name="HealthAfter">The user's health now. Whoever shows the fight copies it.</param>
+public sealed record Drained(CombatantId User, int Amount, int HealthAfter) : CombatEvent;
+
 /// <summary>A combatant's health reached 0.</summary>
 public sealed record CombatantDowned(CombatantId Combatant) : CombatEvent;
 

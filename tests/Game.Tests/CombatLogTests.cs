@@ -20,6 +20,13 @@ public class CombatLogTests
 		[CombatLog.Focuses] = "{name} focuses",
 		[CombatLog.Meditates] = "{name} +{mana}",
 		[CombatLog.EscapeFailed] = "no escape",
+		[CombatLog.UsesSkill] = "{user} uses {skill}",
+		[CombatLog.Heals] = "{target} +{health} HP",
+		[CombatLog.Drains] = "{user} drains {health}",
+		[CombatLog.UsesItem] = "{user} uses {item}",
+		[CombatLog.UnusedItem] = "{target} is out: no {item}",
+		["skill.spark"] = "Spark",
+		["item.potion"] = "Potion",
 		[CombatantNames.NameWithLetter] = "{name}{letter}",
 		["speaker.hero"] = "Hero",
 		["enemy.weak"] = "Weak"
@@ -135,15 +142,15 @@ public class CombatLogTests
 		random.Hit();
 		random.Hit();
 
-		CombatRunner runner = CombatRunner.Start(lineup.Party, lineup.Enemies, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
+		CombatRunner runner = CombatRunner.Start(lineup.Party, lineup.Enemies, lineup.Items, canFlee: true, TestTuning.Formulas(), TestTuning.Combat(), random);
 		runner.SubmitOrders(new CombatOrder[] { new AttackOrder(CombatantId.Party(0), CombatantId.Enemy(0)), new AttackOrder(CombatantId.Party(1), CombatantId.Enemy(0)) });
 		runner.AnswerEnemyAttack(runner.PendingAttack.Result.Damage);
 		return runner;
 	}
 
 	[Theory]
-	[InlineData("en", "Round 2|Enemy A hits Strong Enemy for 6.|Critical hit! Enemy B hits Strong Enemy for 12.|Enemy A misses Strong Enemy.|Strong Enemy evades Enemy B's attack.|Enemy B goes down.|Enemy A defends.|Enemy B focuses.|Enemy A meditates and recovers 2 MP.|The party tries to flee, but cannot get away.")]
-	[InlineData("es", "Ronda 2|Enemigo A golpea a Enemigo fuerte: 6 de daño.|¡Golpe crítico! Enemigo B golpea a Enemigo fuerte: 12 de daño.|Enemigo A no le acierta a Enemigo fuerte.|Enemigo fuerte esquiva el ataque de Enemigo B.|Enemigo B cae.|Enemigo A se defiende.|Enemigo B se concentra.|Enemigo A medita y recupera 2 PM.|El grupo intenta huir, pero no puede escapar.")]
+	[InlineData("en", "Round 2|Enemy A hits Strong Enemy for 6.|Critical hit! Enemy B hits Strong Enemy for 12.|Enemy A misses Strong Enemy.|Strong Enemy evades Enemy B.|Enemy B is knocked out.|Enemy A defends.|Enemy B focuses.|Enemy A meditates and recovers 2 MP.|The party tries to flee, but cannot get away.|Enemy A uses Spark.|Enemy B recovers 5 HP.|Enemy A recovers 4 HP.|Enemy A uses Potion.|Enemy B is knocked out: Potion goes unused.")]
+	[InlineData("es", "Ronda 2|Enemigo A golpea a Enemigo fuerte: 6 de daño.|¡Golpe crítico! Enemigo B golpea a Enemigo fuerte: 12 de daño.|Enemigo A no le acierta a Enemigo fuerte.|Enemigo fuerte esquiva a Enemigo B.|Enemigo B cae.|Enemigo A se defiende.|Enemigo B se concentra.|Enemigo A medita y recupera 2 PM.|El grupo intenta huir, pero no puede escapar.|Enemigo A usa Chispa.|Enemigo B recupera 5 PV.|Enemigo A recupera 4 PV.|Enemigo A usa Poción.|Enemigo B cayó: Poción no se usa.")]
 	public void WithTheGamesTables_EveryLineIsFilled(string locale, string expected)
 	{
 		Dictionary<string, string> texts = ProjectFiles.TranslationFiles()
@@ -165,9 +172,49 @@ public class CombatLogTests
 			new Defended(a),
 			new Focused(b, 3),
 			new Meditated(a, 2, 5),
-			new EscapeAttempted(false)
+			new EscapeAttempted(false),
+			new SkillUsed(a, "demo_spark", 2),
+			new Healed(a, b, 5, 10),
+			new Drained(a, 4, 12),
+			new ItemUsed(a, "demo_potion", 2),
+			new ItemUnused(a, "demo_potion", b)
 		};
 
 		Assert.Equal(expected, string.Join("|", events.Select(happened => CombatLog.LineFor(happened, names, key => texts[key]))));
+	}
+
+	// --- Skills (#106) ---
+
+	[Fact]
+	public void ASkill_SaysWhoUsedItAndItsName()
+	{
+		Assert.Equal("Hero uses Spark", Line(new SkillUsed(CombatantId.Party(0), "spark", ManaAfter: 7)));
+		Assert.Equal("WeakB uses Spark", Line(new SkillUsed(CombatantId.Enemy(1), "spark", ManaAfter: 0)));
+	}
+
+	[Fact]
+	public void AnItem_SaysWhoUsedItAndItsName()
+	{
+		Assert.Equal("Hero uses Potion", Line(new ItemUsed(CombatantId.Party(0), "potion", Left: 2)));
+	}
+
+	[Fact]
+	public void AnItemNotUsed_SaysWhoseFallItWasAndWhichItem()
+	{
+		Assert.Equal("WeakB is out: no Potion", Line(new ItemUnused(CombatantId.Party(0), "potion", CombatantId.Enemy(1))));
+	}
+
+	[Fact]
+	public void AHeal_SaysWhoGotHowMuchBack_EvenNothing()
+	{
+		Assert.Equal("WeakA +6 HP", Line(new Healed(CombatantId.Enemy(1), CombatantId.Enemy(0), 6, HealthAfter: 10)));
+		Assert.Equal("Hero +0 HP", Line(new Healed(CombatantId.Party(0), CombatantId.Party(0), 0, HealthAfter: 20)));
+	}
+
+	[Fact]
+	public void ALifeSteal_HasALine_OnlyWhenItGaveSomethingBack()
+	{
+		Assert.Equal("Hero drains 5", Line(new Drained(CombatantId.Party(0), 5, HealthAfter: 55)));
+		Assert.Null(Line(new Drained(CombatantId.Party(0), 0, HealthAfter: 100)));
 	}
 }

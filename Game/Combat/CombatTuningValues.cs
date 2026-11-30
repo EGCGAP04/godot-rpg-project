@@ -10,8 +10,8 @@ using System;
 /// <para>
 /// All of them are provisional. They are checked here, once, when they are built: a
 /// minimum of 0 would let a hit that landed do nothing, a variation of 100% would let it
-/// roll down to nothing, a focus of no rounds would be no focus, and a meditation with no
-/// minimum could give nothing back. A resource whose values were never written is all
+/// roll down to nothing, a focus of no rounds would be no focus, and a meditation or a heal
+/// with no minimum could give nothing back. A resource whose values were never written is all
 /// zeros, and the minimum damage is what refuses it.
 /// </para>
 /// <para>
@@ -29,7 +29,8 @@ public sealed record CombatTuningValues
 		int focusAttackPercent,
 		int focusRounds,
 		int meditatePercent,
-		int meditateMinimum)
+		int meditateMinimum,
+		int healMinimum)
 	{
 		if (minimumDamage < 1)
 			throw new ArgumentOutOfRangeException(nameof(minimumDamage), minimumDamage, "A hit that lands does some damage: the minimum must be 1 or more.");
@@ -52,6 +53,9 @@ public sealed record CombatTuningValues
 		if (meditateMinimum < 1)
 			throw new ArgumentOutOfRangeException(nameof(meditateMinimum), meditateMinimum, "Meditating gives something back: the minimum must be 1 or more.");
 
+		if (healMinimum < 1)
+			throw new ArgumentOutOfRangeException(nameof(healMinimum), healMinimum, "A heal of a share of the most health heals something: the minimum must be 1 or more.");
+
 		MinimumDamage = minimumDamage;
 		DamageVariationPercent = damageVariationPercent;
 		DefendReductionPercent = defendReductionPercent;
@@ -59,6 +63,7 @@ public sealed record CombatTuningValues
 		FocusRounds = focusRounds;
 		MeditatePercent = meditatePercent;
 		MeditateMinimum = meditateMinimum;
+		HealMinimum = healMinimum;
 	}
 
 	/// <summary>The least damage a hit that lands can do, whatever the armor.</summary>
@@ -87,4 +92,10 @@ public sealed record CombatTuningValues
 
 	/// <summary>The least mana a meditation gives back, whatever the share comes to.</summary>
 	public int MeditateMinimum { get; }
+
+	/// <summary>
+	/// The least health a heal of a share of the most health gives, whatever the share comes
+	/// to, as meditating has a minimum (#106). A target's most health still caps it.
+	/// </summary>
+	public int HealMinimum { get; }
 }

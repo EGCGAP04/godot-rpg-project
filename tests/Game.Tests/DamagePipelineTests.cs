@@ -29,9 +29,10 @@ public class DamagePipelineTests
 	private static ScriptedCombatRandom PlainHit() =>
 		new ScriptedCombatRandom().Percent(0).Percent(Max).Percent(Max).Percent(50);
 
-	private AttackResult Resolve(BaseStats attacker, BaseStats defender, ScriptedCombatRandom random, ActionKind kind = ActionKind.Attack, DamagePipeline pipeline = null, bool defending = false)
+	/// <summary>Resolves, and requires every scripted roll used. The base damage is the attacker's attack unless the test hands one.</summary>
+	private AttackResult Resolve(BaseStats attacker, BaseStats defender, ScriptedCombatRandom random, ActionKind kind = ActionKind.Attack, DamagePipeline pipeline = null, bool defending = false, double? baseDamage = null)
 	{
-		AttackResult result = (pipeline ?? _pipeline).Resolve(attacker, defender, kind, random, defending);
+		AttackResult result = (pipeline ?? _pipeline).Resolve(attacker, defender, baseDamage ?? attacker.AttackDamage, kind, random, defending);
 		random.RequireUsedUp();
 		return result;
 	}
@@ -46,7 +47,68 @@ public class DamagePipelineTests
 	[Fact]
 	public void Resolve_RefusesMissingDice()
 	{
-		Assert.Throws<ArgumentNullException>(() => _pipeline.Resolve(Attacker(), Defender(), ActionKind.Attack, null!, defending: false));
+		Assert.Throws<ArgumentNullException>(() => _pipeline.Resolve(Attacker(), Defender(), 20, ActionKind.Attack, null!, defending: false));
+	}
+
+	[Fact]
+	public void Resolve_RefusesAKindOfActionThatDoesNotExist_BeforeAnyRoll()
+	{
+		// A miss reads no kind, so without the check this one would answer Missed.
+		var random = new ScriptedCombatRandom().Percent(Max);
+
+		Assert.Throws<ArgumentOutOfRangeException>(() => _pipeline.Resolve(Attacker(hitRate: 50), Defender(), 20, (ActionKind)99, random, defending: false));
+		Assert.Throws<InvalidOperationException>(random.RequireUsedUp);
+	}
+
+	[Theory]
+	[InlineData(-1)]
+	[InlineData(double.NaN)]
+	[InlineData(double.PositiveInfinity)]
+	public void Resolve_RefusesABaseDamageThatIsNotOne_BeforeAnyRoll(double baseDamage)
+	{
+		var random = new ScriptedCombatRandom().Percent(Max);
+
+		var thrown = Assert.Throws<ArgumentOutOfRangeException>(() => _pipeline.Resolve(Attacker(hitRate: 50), Defender(), baseDamage, ActionKind.Skill, random, defending: false));
+
+		Assert.Equal("baseDamage", thrown.ParamName);
+		Assert.Throws<InvalidOperationException>(random.RequireUsedUp);
+	}
+
+	// --- The base damage, handed in (#106) ---
+
+	[Fact]
+	public void TheBaseDamage_IsTheOneHandedIn_NotTheAttackersAttack()
+	{
+		Assert.Equal(30, Resolve(Attacker(attackDamage: 20), Defender(), PlainHit(), ActionKind.Skill, baseDamage: 30).Damage);
+		Assert.Equal(4, Resolve(Attacker(attackDamage: 20), Defender(), PlainHit(), ActionKind.Skill, baseDamage: 4.8).Damage);
+	}
+
+	[Fact]
+	public void ABaseDamageOfZero_StillDoesTheMinimum_WhenItLands()
+	{
+		Assert.Equal(1, Resolve(Attacker(attackDamage: 20), Defender(), PlainHit(), ActionKind.Skill, baseDamage: 0).Damage);
+	}
+
+	[Fact]
+	public void AnUnroundedBaseDamage_IsRoundedOnce_AfterTheVariation()
+	{
+		// 2.8 at the top of a 10% variation is 3.08: rounded first, 2 would become 2.2 and 2.
+		var random = new ScriptedCombatRandom().Percent(0).Percent(Max).Percent(Max).Percent(Max);
+
+		Assert.Equal(3, Resolve(Attacker(attackDamage: 4), Defender(), random, ActionKind.Skill, baseDamage: 2.8).Damage);
+	}
+
+	[Fact]
+	public void TheCriticalHit_StillReadsTheAttackersStats_WhateverTheBase()
+	{
+		// With 100 luck the critical comes up on a roll of 0; its damage is 150 + 20/5 + 100/5
+		// = 174% of the base, from the attacker's attack and luck, not from the base: 10 * 1.74.
+		var random = new ScriptedCombatRandom().Percent(0).Percent(Max).Percent(0).Percent(50);
+
+		AttackResult result = Resolve(Attacker(attackDamage: 20, luck: 100), Defender(), random, ActionKind.Attack, baseDamage: 10);
+
+		Assert.True(result.IsCritical);
+		Assert.Equal(17, result.Damage);
 	}
 
 	// --- Accuracy ---
@@ -308,6 +370,14 @@ public class DamagePipelineTests
 		AttackResult result = Resolve(Attacker(attackDamage: attackDamage), Defender(), PlainHit(), pipeline: pipeline, defending: true);
 
 		Assert.Equal(AttackResult.Hit(1, isCritical: false), result);
+	}
+
+	[Fact]
+	public void Defending_TakesItsShareOffASkill_AsOffAnAttack()
+	{
+		// 50 armor leaves 70% of an attack's 20, 14, and 60% of a skill's, 12; defending halves both.
+		Assert.Equal(7, Resolve(Attacker(attackDamage: 20), Defender(armor: 50), PlainHit(), ActionKind.Attack, defending: true).Damage);
+		Assert.Equal(6, Resolve(Attacker(attackDamage: 20), Defender(armor: 50), PlainHit(), ActionKind.Skill, defending: true).Damage);
 	}
 
 	[Fact]

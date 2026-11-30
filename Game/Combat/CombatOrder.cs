@@ -40,6 +40,35 @@ public sealed record FocusOrder(CombatantId Actor) : CombatOrder(Actor);
 public sealed record MeditateOrder(CombatantId Actor) : CombatOrder(Actor);
 
 /// <summary>
+/// The member uses one of their skills, on their turn, paying its mana then. Its target is
+/// named from the member's side: an enemy standing for <see cref="SkillTarget.OneFoe"/>, a
+/// member standing, the user included, for <see cref="SkillTarget.OneAlly"/>, and none for
+/// <see cref="SkillTarget.AllFoes"/>, which goes to every enemy standing.
+/// </summary>
+/// <param name="Actor">The member who uses the skill.</param>
+/// <param name="SkillId">The skill, one the member has in this fight and has the mana for.</param>
+/// <param name="Target">
+/// The combatant the skill is used on, or null for <see cref="SkillTarget.AllFoes"/>. If it
+/// goes down before the member's turn, a damage skill moves to another standing enemy,
+/// picked by a roll, and a heal to the ally most hurt.
+/// </param>
+public sealed record SkillOrder(CombatantId Actor, string SkillId, CombatantId? Target) : CombatOrder(Actor);
+
+/// <summary>
+/// The member uses one of the items the fight carries, on their turn, spending it then. Its
+/// target is named as a skill's is. Two orders of a round cannot ask for more of an item
+/// than there are.
+/// </summary>
+/// <param name="Actor">The member who uses the item.</param>
+/// <param name="ItemId">The item, one the fight carries.</param>
+/// <param name="Target">
+/// The combatant the item is used on, or null for <see cref="SkillTarget.AllFoes"/>. If it
+/// goes down before the member's turn, the item is not used, and not spent: unlike a
+/// skill, it does not move to anyone else.
+/// </param>
+public sealed record ItemOrder(CombatantId Actor, string ItemId, CombatantId? Target) : CombatOrder(Actor);
+
+/// <summary>
 /// The whole party tries to flee: the round's only order, worked out before anyone acts.
 /// If it fails, the party loses the round, and only the enemies act.
 /// </summary>
