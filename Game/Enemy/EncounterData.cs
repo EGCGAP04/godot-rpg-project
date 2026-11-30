@@ -15,6 +15,9 @@ using Godot;
 [GlobalClass]
 public partial class EncounterData : Resource
 {
+	/// <summary>The folder every group's file is in, named after its id.</summary>
+	public const string Folder = "res://Enemy/Encounters/";
+
 	/// <summary>A lowercase word such as <c>demo_patrol</c>, unique among the encounters. The file is named after it.</summary>
 	[Export]
 	public string Id { get; set; } = "";
@@ -29,6 +32,9 @@ public partial class EncounterData : Resource
 	/// </summary>
 	[Export]
 	public bool CannotFlee { get; set; }
+
+	/// <summary>Where the file of the group with this id is: in <see cref="Folder"/>, named after it.</summary>
+	public static string PathOf(string id) => $"{Folder}{id}.tres";
 
 	/// <summary>This group as the plain values the rules of a fight read.</summary>
 	public EncounterValues ToValues()

@@ -64,7 +64,7 @@ public partial class CombatScreen : CanvasLayer
 
 	public const string TuningPath = "res://Combat/combat_tuning.tres";
 
-	/// <summary>The group fought when the scene runs on its own, and only then.</summary>
+	/// <summary>The group fought when the scene runs on its own, and only then, unless <c>--fight</c> names another (#107).</summary>
 	public const string StandaloneEncounterPath = "res://Enemy/Encounters/demo_patrol.tres";
 
 	private const int LogLines = 4;
@@ -149,7 +149,7 @@ public partial class CombatScreen : CanvasLayer
 			if (GetTree().CurrentScene != this)
 				throw new InvalidOperationException("The combat screen was added without an Encounter.");
 
-			Encounter = GD.Load<EncounterData>(StandaloneEncounterPath);
+			Encounter = DebugTools.Instance?.StartingFight ?? GD.Load<EncounterData>(StandaloneEncounterPath);
 		}
 
 		_enemies = GetNode<HBoxContainer>("Enemies");
@@ -170,7 +170,9 @@ public partial class CombatScreen : CanvasLayer
 		World world = GameState.Instance.CurrentWorld;
 		_lineup = CombatLineup.For(_party, Inventory.Instance.State, world, Encounter.ToValues());
 
-		var random = new SeededCombatRandom();
+		// The debug tooling can fix the seed of every fight (#107), so one repeats from the seed it printed.
+		int? fixedSeed = DebugTools.Instance?.FixedSeed;
+		SeededCombatRandom random = fixedSeed is int seed ? new SeededCombatRandom(seed) : new SeededCombatRandom();
 		_runner = CombatRunner.Start(
 			_lineup.Party,
 			_lineup.Enemies,
@@ -199,7 +201,7 @@ public partial class CombatScreen : CanvasLayer
 		if (DebugTools.Instance != null)
 			DebugTools.Instance.OverlayClosed += OnOverlayClosed;
 
-		GD.Print($"Combat started, seed {random.Seed}. {string.Join(", ", _lineup.MemberIds)} in the {world} world vs {_lineup.Encounter.Id} ({string.Join(", ", _lineup.Encounter.Enemies.Select(enemy => enemy.Id))})");
+		GD.Print($"Combat started, seed {random.Seed}{(fixedSeed != null ? " (fixed)" : "")}. {string.Join(", ", _lineup.MemberIds)} in the {world} world vs {_lineup.Encounter.Id} ({string.Join(", ", _lineup.Encounter.Enemies.Select(enemy => enemy.Id))})");
 
 		// The screen starts black, so the map is never cut away; the first round is
 		// ordered once the fade in has finished.

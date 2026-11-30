@@ -4,21 +4,26 @@ using Godot;
 
 /// <summary>
 /// The debug tooling (#75), in debug builds only. At startup it applies the preset asked
-/// for on the command line, after <c>--</c>: where the run starts, and effects on the
-/// decision registry's flags. Afterwards, the <c>debug_overlay</c> action (F3) opens and
+/// for on the command line, after <c>--</c>: where the run starts, effects on the decision
+/// registry's flags, and since #107 the health, mana and items to start with; and it keeps
+/// the fight to start with and the seed of every fight, for <c>Main</c> and the combat
+/// screen to read. Afterwards, the <c>debug_overlay</c> action (F3) opens and
 /// closes <see cref="DebugOverlay"/>. The rules for reading a preset live in
 /// <see cref="DebugArguments"/> and <see cref="DebugPreset"/>, which have no Godot
 /// dependency and are covered by unit tests.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Registered after <c>Pause</c>, <c>DecisionRegistry</c> and <c>Party</c> under
-/// <c>[autoload]</c>: autoloads enter the tree in that order, and this one needs the
-/// registry's state, the party's for its snapshots, and the pause for its overlay. All of
-/// it runs in <c>_EnterTree</c>, before <c>Main</c> reads <c>GameState</c> from its own.
+/// Registered after <c>Pause</c>, <c>DecisionRegistry</c>, <c>Party</c> and
+/// <c>Inventory</c> under <c>[autoload]</c>: autoloads enter the tree in that order, and
+/// this one needs the registry's state, the party's and the inventory's for the preset and
+/// its snapshots, and the pause for its overlay. All of it runs in <c>_EnterTree</c>, before
+/// <c>Main</c> reads <c>GameState</c> from its own and takes the snapshot a defeat goes back
+/// to, so a run that starts hurt loses back to being hurt.
 /// </para>
 /// <para>
-/// A preset that cannot be read or names a flag wrongly stops the game with exit code 1.
+/// A preset that cannot be read, names a flag, a character, an item or a group wrongly, or
+/// sets a value out of range stops the game with exit code 1.
 /// A run that went on in the default state instead would look exactly like one that
 /// started where it was asked to.
 /// </para>
@@ -47,6 +52,21 @@ public partial class DebugTools : Node
 
 	/// <summary>Whether the overlay is open.</summary>
 	public bool IsOpen => _overlay != null;
+
+	/// <summary>
+	/// The seed every fight of the run uses, from <c>--seed</c> or a preset's <c>seed</c>, so
+	/// a fight repeats from the seed it printed (#107). Null when none was given: each fight
+	/// then chooses its own.
+	/// </summary>
+	public int? FixedSeed { get; private set; }
+
+	/// <summary>
+	/// The group to fight first, from <c>--fight</c> or a preset's <c>fight</c> (#107):
+	/// <c>Main</c> starts it once the first fade in ends, in place of the world's opening
+	/// conversation, and the combat screen run on its own fights it instead of its usual
+	/// group. Null when none was given.
+	/// </summary>
+	public EncounterData StartingFight { get; private set; }
 
 	public override void _EnterTree()
 	{
@@ -110,6 +130,7 @@ public partial class DebugTools : Node
 	{
 		DecisionState state = DecisionRegistry.Instance.State;
 		PartyState party = Party.Instance.State;
+		InventoryState inventory = Inventory.Instance.State;
 		DebugPreset preset;
 
 		try
@@ -131,7 +152,7 @@ public partial class DebugTools : Node
 			return;
 		}
 
-		string[] problems = preset.Validate(state.Catalogue, party.Roster).ToArray();
+		string[] problems = preset.Validate(state.Catalogue, party.Roster, inventory.Catalogue, id => ResourceLoader.Exists(EncounterData.PathOf(id))).ToArray();
 
 		if (problems.Length > 0)
 		{
@@ -148,7 +169,31 @@ public partial class DebugTools : Node
 			return;
 		}
 
-		GD.Print($"Debug: preset applied; starting in {preset.Start.World}, cycle {preset.Start.Cycle}.");
+		// Last, once the world is settled and the effects have recruited whoever they recruit.
+		IReadOnlyList<string> outOfRange = preset.ApplyPartyAndItems(party, inventory);
+
+		if (outOfRange.Count > 0)
+		{
+			Stop(string.Join("\n", outOfRange));
+			return;
+		}
+
+		if (preset.Fight != null)
+		{
+			string path = EncounterData.PathOf(preset.Fight);
+			StartingFight = ResourceLoader.Load(path) as EncounterData;
+
+			if (StartingFight == null)
+			{
+				Stop($"'fight' asks for the group '{preset.Fight}', and {path} is not a group of enemies.");
+				return;
+			}
+		}
+
+		FixedSeed = preset.Seed;
+		World world = preset.Start.World;
+
+		GD.Print($"Debug: preset applied; starting in {world}, cycle {preset.Start.Cycle}.");
 
 		foreach (FlagDeclaration flag in state.Catalogue.Flags.Values.OrderBy(flag => flag.Name, System.StringComparer.Ordinal))
 		{
@@ -156,7 +201,21 @@ public partial class DebugTools : Node
 			GD.Print($"Debug:   {flag.Name} = {value}");
 		}
 
-		GD.Print($"Debug:   party: {string.Join(", ", party.Members)}");
+		GD.Print($"Debug:   party in the {world} world: {string.Join(", ", party.Members.Select(id => Describe(party, id, world)))}");
+		GD.Print($"Debug:   items in the {world} world: {string.Join(", ", inventory.Catalogue.Items.Select(item => $"{item.Id} {inventory.CountOf(world, item.Id)}"))}");
+
+		if (StartingFight != null)
+			GD.Print($"Debug:   first fight: {StartingFight.Id}");
+
+		if (FixedSeed != null)
+			GD.Print($"Debug:   seed of every fight: {FixedSeed}");
+	}
+
+	private static string Describe(PartyState party, string id, World world)
+	{
+		CharacterProgress progress = party.ProgressOf(id, world);
+		BaseStats most = party.StatsOf(id, world);
+		return $"{id} (HP {progress.HealthPoints}/{most.HealthPoints}, MP {progress.ManaPoints}/{most.ManaPoints})";
 	}
 
 	private void Stop(string problem)

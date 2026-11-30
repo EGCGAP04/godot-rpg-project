@@ -37,7 +37,7 @@ public partial class Main : Node2D
 	private ScreenFade _fade;
 	private Label _worldLabel;
 	private CombatScreen _combat;
-	private Enemy _pendingEnemy;
+	private PendingFight _pendingFight;
 	private bool _combatOnCooldown;
 
 	// Set when a cooldown ends, and read on the next physics frame: see RecheckContacts.
@@ -45,7 +45,7 @@ public partial class Main : Node2D
 	private bool _transitioning;
 	private DialogueBox _dialogue;
 	private ConversationKind? _conversationKind;
-	private Enemy _queuedEnemy;
+	private PendingFight _queuedFight;
 	private StatusScreen _menu;
 
 	// What the current world was entered with, given back on a defeat (#107): the whole
@@ -55,13 +55,24 @@ public partial class Main : Node2D
 	private PartySnapshot _entryParty;
 	private InventorySnapshot _entryItems;
 
+	/// <summary>
+	/// A fight asked for and not started yet, or queued behind a conversation: its group, and
+	/// the enemy on the map that asked for it. A fight the debug tooling starts has no enemy
+	/// (#107).
+	/// </summary>
+	private sealed record PendingFight(EncounterData Encounter, Enemy Enemy)
+	{
+		/// <summary>Whether it can still be fought: its enemy, if it has one, was not freed meanwhile.</summary>
+		public bool StillThere => Enemy == null || IsInstanceValid(Enemy);
+	}
+
 	/// <summary>What is going on right now, for <see cref="ConversationRules"/> and <see cref="MenuRules"/> to decide on.</summary>
 	private GameActivity Activity => new(
-		InCombat: _combat != null || _pendingEnemy != null,
+		InCombat: _combat != null || _pendingFight != null,
 		Transitioning: _transitioning,
 		OnCombatCooldown: _combatOnCooldown,
 		Conversation: _conversationKind,
-		FightQueued: _queuedEnemy != null,
+		FightQueued: _queuedFight != null,
 		MenuOpen: _menu != null);
 
 	// Runs in _EnterTree, not _Ready, on purpose: a CharacterBody2D registers its
@@ -99,8 +110,27 @@ public partial class Main : Node2D
 		_fade.FadeTo(ScreenFade.Clear, () =>
 		{
 			_transitioning = false;
-			StartOpeningConversation();
+
+			if (DebugTools.Instance?.StartingFight is EncounterData fight)
+				StartFirstFight(fight);
+			else
+				StartOpeningConversation();
 		});
+	}
+
+	/// <summary>
+	/// Starts the fight the debug tooling asked for with <c>--fight</c> or a preset (#107), in
+	/// place of the world's opening conversation, which would hold it off: the Real world's
+	/// starts at once. It goes through the same rules as a contact with an enemy, with no
+	/// enemy on the map.
+	/// </summary>
+	private void StartFirstFight(EncounterData fight)
+	{
+		if (_world.OpeningConversation.Length > 0)
+			GD.Print($"Debug: fighting {fight.Id} first, so the opening conversation '{_world.OpeningConversation}' is skipped.");
+
+		if (!RequestFight(new PendingFight(fight, null)))
+			GD.PushError($"Debug: the fight against {fight.Id} asked for at startup was refused.");
 	}
 
 	// --- World transitions ---
@@ -305,37 +335,48 @@ public partial class Main : Node2D
 			return;
 		}
 
+		RequestFight(new PendingFight(enemy.Encounter, enemy));
+	}
+
+	/// <summary>Asks for a fight, as <see cref="ConversationRules"/> decides.</summary>
+	/// <returns>Whether it starts or was queued; false when it was refused.</returns>
+	private bool RequestFight(PendingFight fight)
+	{
 		switch (ConversationRules.OnCombatRequest(Activity))
 		{
 			case CombatRequestOutcome.Start:
-				_pendingEnemy = enemy;
+				_pendingFight = fight;
 				CallDeferred(MethodName.StartCombat);
-				break;
+				return true;
 
 			// The enemy is still touching the player, and its area will not report that
 			// again, so the fight is kept for when the conversation ends.
 			case CombatRequestOutcome.Queue:
-				_queuedEnemy = enemy;
-				break;
+				_queuedFight = fight;
+				return true;
+
+			default:
+				return false;
 		}
 	}
 
-	// The fight is against _pendingEnemy, set by whoever deferred the call.
+	// The fight is _pendingFight, set by whoever deferred the call.
 	private void StartCombat()
 	{
 		World world = GameState.Instance.CurrentWorld;
+		EncounterData encounter = _pendingFight.Encounter;
 
 		// Refused before the screen is built, so nothing pauses (#107). Only a debug preset
 		// or the debug overlay can leave nobody standing: whoever goes down leaves a fight with 1.
 		if (!CombatLineup.AnyoneStanding(Party.Instance.State, world))
 		{
-			GD.PushError($"Nobody in the party has health left in the {world} world, so the fight against {_pendingEnemy.Encounter.Id} is refused.");
-			_pendingEnemy = null;
+			GD.PushError($"Nobody in the party has health left in the {world} world, so the fight against {encounter.Id} is refused.");
+			_pendingFight = null;
 			return;
 		}
 
 		_combat = GD.Load<PackedScene>("res://Combat/combat_screen.tscn").Instantiate<CombatScreen>();
-		_combat.Encounter = _pendingEnemy.Encounter;
+		_combat.Encounter = encounter;
 		_combat.CombatFinished += OnCombatFinished;
 
 		AddChild(_combat);
@@ -344,10 +385,10 @@ public partial class Main : Node2D
 		// Godot and does not reach here, and a pause then would leave the game on a black screen.
 		if (!_combat.Started)
 		{
-			GD.PushError($"The combat screen against {_pendingEnemy.Encounter.Id} did not start, so the fight is dropped; the error before this one says why.");
+			GD.PushError($"The combat screen against {encounter.Id} did not start, so the fight is dropped; the error before this one says why.");
 			_combat.QueueFree();
 			_combat = null;
-			_pendingEnemy = null;
+			_pendingFight = null;
 			return;
 		}
 
@@ -367,13 +408,14 @@ public partial class Main : Node2D
 		if (reload)
 			_fade.SetAlpha(ScreenFade.Opaque);
 
-		// After a win the enemy is gone. After a defeat it is not freed either: the reload
-		// brings the whole world back. After a flight, the enemy stays on the map, and the
-		// player where they are.
+		// After a win the enemy is gone, if the fight had one on the map: the debug tooling
+		// starts fights without one. After a defeat it is not freed either: the reload brings
+		// the whole world back. After a flight, the enemy stays on the map, and the player
+		// where they are.
 		if (aftermath.DefeatsTheEnemy)
-			_pendingEnemy.QueueFree();
+			_pendingFight.Enemy?.QueueFree();
 
-		_pendingEnemy = null;
+		_pendingFight = null;
 		_combat.QueueFree();
 		_combat = null;
 
@@ -556,12 +598,12 @@ public partial class Main : Node2D
 
 		// A fight requested during the conversation starts now, bypassing the guards that
 		// would have refused a new request: it was accepted when it arrived.
-		Enemy queued = _queuedEnemy;
-		_queuedEnemy = null;
+		PendingFight queued = _queuedFight;
+		_queuedFight = null;
 
-		if (queued != null && IsInstanceValid(queued))
+		if (queued?.StillThere == true)
 		{
-			_pendingEnemy = queued;
+			_pendingFight = queued;
 			CallDeferred(MethodName.StartCombat);
 		}
 	}

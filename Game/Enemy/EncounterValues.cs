@@ -20,9 +20,16 @@ public sealed class EncounterValues
 
 	private static readonly Regex IdShape = new(@"^[a-z][a-z0-9_]*\z");
 
+	/// <summary>
+	/// Whether <paramref name="text"/> has the shape of a group's id: lowercase letters, digits
+	/// and underscores, starting with a letter. The debug tooling checks a group asked for by
+	/// name with it before looking for its file (#107).
+	/// </summary>
+	public static bool IsId(string text) => text is not null && IdShape.IsMatch(text);
+
 	public EncounterValues(string id, IEnumerable<EnemyValues> enemies, bool cannotFlee)
 	{
-		if (id is null || !IdShape.IsMatch(id))
+		if (!IsId(id))
 			throw new ArgumentException($"An encounter's id is lowercase letters, digits and underscores, starting with a letter; '{id}' is not.", nameof(id));
 
 		ArgumentNullException.ThrowIfNull(enemies);

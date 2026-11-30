@@ -49,6 +49,11 @@ public static class PartyUses
 	public static string ProblemInCondition(CharacterRosterValues roster, string character) =>
 		Unknown(roster, character);
 
+	/// <summary>Checks a character a debug preset sets the health or mana of against the roster (#107).</summary>
+	/// <returns>What is wrong with naming this character, as the end of a sentence, or null when nothing is.</returns>
+	public static string ProblemInName(CharacterRosterValues roster, string character) =>
+		Unknown(roster, character);
+
 	/// <summary>Checks one effect against the roster. An effect on a flag has nothing to check here.</summary>
 	/// <returns>What is wrong with this effect, as the end of a sentence, or null when nothing is.</returns>
 	/// <remarks>

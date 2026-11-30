@@ -254,14 +254,14 @@ public class ItemDataTests
 			.Where(file => file.Text.Contains("script_class=\"ItemData\""))
 			.ToDictionary(file => file.File, file => file.Text);
 
-	private static ItemCatalogueValues GameCatalogue()
+	internal static ItemCatalogueValues GameCatalogue()
 	{
 		(ItemCatalogueValues catalogue, List<string> problems) = ReadCatalogue(ProjectFiles.ReadText("Items", "items.tres"), ItemFiles());
 		Assert.True(catalogue != null, string.Join(" ", problems));
 		return catalogue;
 	}
 
-	private static InventorySnapshot GameStarting()
+	internal static InventorySnapshot GameStarting()
 	{
 		(InventorySnapshot starting, List<string> problems) = ReadStarting(ProjectFiles.ReadText("Items", "starting_inventory.tres"), ItemFiles());
 		Assert.True(starting != null, string.Join(" ", problems));

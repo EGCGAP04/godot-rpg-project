@@ -19,7 +19,7 @@ namespace GodotRPGProject.Tests;
 /// </remarks>
 public class EncounterDataTests
 {
-	private const string Folder = "Enemy/Encounters/";
+	internal const string Folder = "Enemy/Encounters/";
 
 	/// <summary>The encounter a file stands for, or the reasons it is not one.</summary>
 	/// <param name="enemies">Every enemy file of the game, by its path under <c>Game/</c>.</param>

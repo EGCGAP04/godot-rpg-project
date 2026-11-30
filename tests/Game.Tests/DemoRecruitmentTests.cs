@@ -138,7 +138,7 @@ public class DemoRecruitmentTests
 		(string name, string json) = ProjectFiles.PresetFiles().Single(file => file.Name == "with_friend.json");
 		DebugPreset preset = DebugPreset.Read(name, json);
 
-		Assert.Empty(preset.Validate(Catalogue, party.Roster));
+		Assert.Empty(preset.Validate(Catalogue, party.Roster, ItemDataTests.GameCatalogue(), _ => false));
 		Assert.Empty(preset.Apply(new DialogueContext(state, party)));
 
 		Assert.Equal(new CyclePosition(World.Fantasy, 1), preset.Start);
