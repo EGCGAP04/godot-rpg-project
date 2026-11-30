@@ -28,6 +28,13 @@ using Godot;
 /// started where it was asked to.
 /// </para>
 /// <para>
+/// While a fight is in progress (<see cref="FightInProgress"/>), the overlay does not change
+/// the party or the items, nor restore a snapshot (#107): the fight took its own copy of
+/// both when it started and writes it back when it ends, over whatever was changed
+/// meanwhile. The combat screen says when it starts and when it goes, and
+/// <see cref="FightChanged"/> lets the overlay follow it while it is open.
+/// </para>
+/// <para>
 /// The overlay pauses the tree while it is open, through the <c>Pause</c> autoload,
 /// which holds every reason the tree is paused for. So closing it leaves the tree paused
 /// for a fight or a forced conversation behind it, one that started while it was open
@@ -44,6 +51,13 @@ public partial class DebugTools : Node
 	/// </summary>
 	[Signal]
 	public delegate void OverlayClosedEventHandler();
+
+	/// <summary>Emitted when a fight starts or ends, so the overlay can lock and unlock what the fight holds a copy of.</summary>
+	[Signal]
+	public delegate void FightChangedEventHandler();
+
+	/// <summary>What the overlay says while a fight is in progress.</summary>
+	public const string FightInProgressNote = "A fight is in progress: it holds its own copy of the party and the items, and writes it back when it ends.";
 
 	private DebugOverlay _overlay;
 
@@ -67,6 +81,22 @@ public partial class DebugTools : Node
 	/// group. Null when none was given.
 	/// </summary>
 	public EncounterData StartingFight { get; private set; }
+
+	/// <summary>
+	/// Whether a fight is in progress: from the moment the combat screen has started until
+	/// it leaves the tree, which is after <c>Main</c> has written back what the fight left.
+	/// </summary>
+	public bool FightInProgress { get; private set; }
+
+	/// <summary>Called by the combat screen once it has started, with true, and as it leaves the tree, with false.</summary>
+	public void SetFightInProgress(bool inProgress)
+	{
+		if (FightInProgress == inProgress)
+			return;
+
+		FightInProgress = inProgress;
+		EmitSignal(SignalName.FightChanged);
+	}
 
 	public override void _EnterTree()
 	{

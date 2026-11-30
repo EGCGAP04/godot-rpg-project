@@ -24,6 +24,11 @@ using Godot;
 /// too. It can add an item that heals to the Real world's inventory, which no starting
 /// inventory does; a fight there leaves such an item out (<see cref="CombatLineup"/>).
 /// </para>
+/// <para>
+/// While a fight is in progress every button is disabled (#107): the fight holds its own
+/// copy of the items and writes back what it spent when it ends. The world can still be
+/// chosen, so every inventory can be looked at.
+/// </para>
 /// </remarks>
 public partial class InventoryPanel : VBoxContainer
 {
@@ -53,10 +58,15 @@ public partial class InventoryPanel : VBoxContainer
 		BuildRows(items);
 
 		_inventory.ItemsChanged += OnItemsChanged;
+		DebugTools.Instance.FightChanged += Refresh;
 		Refresh();
 	}
 
-	public override void _ExitTree() => _inventory.ItemsChanged -= OnItemsChanged;
+	public override void _ExitTree()
+	{
+		_inventory.ItemsChanged -= OnItemsChanged;
+		DebugTools.Instance.FightChanged -= Refresh;
+	}
 
 	private void OnItemsChanged(World world)
 	{
@@ -85,17 +95,21 @@ public partial class InventoryPanel : VBoxContainer
 		}
 	}
 
-	/// <summary>Shows how many of each item the chosen world holds, and disables a button that would go past 0 or the most.</summary>
+	/// <summary>
+	/// Shows how many of each item the chosen world holds, and disables a button that would go
+	/// past 0 or the most, and every button while a fight is in progress.
+	/// </summary>
 	private void Refresh()
 	{
 		World world = World;
+		bool locked = DebugTools.Instance.FightInProgress;
 
 		foreach ((string id, Label count, Button less, Button more) in _rows)
 		{
 			int held = _inventory.CountOf(world, id);
 			count.Text = held.ToString(System.Globalization.CultureInfo.InvariantCulture);
-			less.Disabled = held == 0;
-			more.Disabled = held == InventoryState.MaximumCount;
+			less.Disabled = locked || held == 0;
+			more.Disabled = locked || held == InventoryState.MaximumCount;
 		}
 	}
 }

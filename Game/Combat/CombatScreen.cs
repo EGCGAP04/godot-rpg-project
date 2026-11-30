@@ -208,12 +208,22 @@ public partial class CombatScreen : CanvasLayer
 		_phase = Phase.Transition;
 		_fade.FadeTo(ScreenFade.Clear, BeginOrders);
 		Started = true;
+
+		// The fight holds its own copy of the party and the items from here on, so the debug
+		// overlay stops changing them until the screen goes (#107).
+		DebugTools.Instance?.SetFightInProgress(true);
 	}
 
 	public override void _ExitTree()
 	{
-		if (DebugTools.Instance != null)
-			DebugTools.Instance.OverlayClosed -= OnOverlayClosed;
+		if (DebugTools.Instance == null)
+			return;
+
+		DebugTools.Instance.OverlayClosed -= OnOverlayClosed;
+
+		// Main wrote back what the fight left before freeing the screen.
+		if (Started)
+			DebugTools.Instance.SetFightInProgress(false);
 	}
 
 	public override void _Notification(int what)

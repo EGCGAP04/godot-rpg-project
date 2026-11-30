@@ -12,6 +12,13 @@ using Godot;
 /// </summary>
 /// <remarks>
 /// <para>
+/// While a fight is in progress, the overlay says so under where the run is, and nothing in
+/// it changes the party or the items: the two panels lock themselves, and every snapshot's
+/// <i>Restore</i> is disabled (#107). Taking a snapshot, the flags, the language and the jump,
+/// which the game refuses during a fight, still work. It follows
+/// <see cref="DebugTools.FightChanged"/>, so a fight that ends while it is open unlocks it.
+/// </para>
+/// <para>
 /// Every change goes through the registry's API, so its signals fire as if the game had
 /// made it, and the overlay listens to <c>FlagChanged</c>, so a change the game makes
 /// while it is open shows too.
@@ -39,7 +46,9 @@ public partial class DebugOverlay : CanvasLayer
 	private Label _jumpWarning;
 	private LineEdit _snapshotName;
 	private VBoxContainer _snapshotList;
+	private readonly List<Button> _restoreButtons = new();
 	private VBoxContainer _fightList;
+	private Label _fightNote;
 
 	public override void _Ready()
 	{
@@ -76,6 +85,8 @@ public partial class DebugOverlay : CanvasLayer
 
 		_state.FlagChanged += OnFlagChanged;
 		GameState.Instance.WorldChanged += OnWorldChanged;
+		DebugTools.Instance.FightChanged += OnFightChanged;
+		OnFightChanged();
 		_jumpWorld.CallDeferred(Control.MethodName.GrabFocus);
 	}
 
@@ -108,6 +119,17 @@ public partial class DebugOverlay : CanvasLayer
 	{
 		_state.FlagChanged -= OnFlagChanged;
 		GameState.Instance.WorldChanged -= OnWorldChanged;
+		DebugTools.Instance.FightChanged -= OnFightChanged;
+	}
+
+	/// <summary>Shows the note and disables every snapshot's <i>Restore</i> while a fight is in progress, and the other way round.</summary>
+	private void OnFightChanged()
+	{
+		bool locked = DebugTools.Instance.FightInProgress;
+		_fightNote.Visible = locked;
+
+		foreach (Button restore in _restoreButtons)
+			restore.Disabled = locked;
 	}
 
 	// --- Where the run is, and the jump ---
@@ -117,6 +139,9 @@ public partial class DebugOverlay : CanvasLayer
 		_content.AddChild(new Label { Text = "Debug (F3 closes)" });
 		_position = new Label();
 		_content.AddChild(_position);
+
+		_fightNote = new Label { Text = DebugTools.FightInProgressNote, AutowrapMode = TextServer.AutowrapMode.WordSmart, Visible = false };
+		_content.AddChild(_fightNote);
 
 		var row = new HBoxContainer();
 		row.AddChild(new Label { Text = "Jump to" });
@@ -292,6 +317,7 @@ public partial class DebugOverlay : CanvasLayer
 	private void RefreshSnapshots()
 	{
 		Empty(_snapshotList);
+		_restoreButtons.Clear();
 
 		foreach (ShelvedSnapshot snapshot in DebugTools.Instance.Shelf.Snapshots)
 		{
@@ -299,7 +325,9 @@ public partial class DebugOverlay : CanvasLayer
 			var row = new HBoxContainer();
 			row.AddChild(new Label { Text = $"{name}  ({snapshot.TakenAt.World}, cycle {snapshot.TakenAt.Cycle})", CustomMinimumSize = new Vector2(280, 0) });
 
-			var restore = new Button { Text = "Restore" };
+			// A fight in progress would write its own copy of the party and the items over it.
+			var restore = new Button { Text = "Restore", Disabled = DebugTools.Instance.FightInProgress };
+			_restoreButtons.Add(restore);
 			restore.Pressed += () =>
 			{
 				DebugTools.Instance.Shelf.Restore(_state, Party.Instance.State, Inventory.Instance.State, name);
