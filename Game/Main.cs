@@ -387,6 +387,7 @@ public partial class Main : Node2D
 		{
 			GD.PushError($"The combat screen against {encounter.Id} did not start, so the fight is dropped; the error before this one says why.");
 			_combat.QueueFree();
+			RemoveChild(_combat);
 			_combat = null;
 			_pendingFight = null;
 			return;

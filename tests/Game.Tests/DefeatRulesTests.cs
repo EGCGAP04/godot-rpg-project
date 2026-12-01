@@ -109,10 +109,46 @@ public class DefeatRulesTests
 
 		party.Restore(DefeatRules.Restoring(party, entry, World.Nightmare, DefeatOutcome.RestartLevel));
 
-		// Level 2 with 50 over, from the visit's 150; the health and mana of level 1's entry.
-		Assert.Equal(Progress(2, 50, 30, 6), party.ProgressOf(Hero, World.Nightmare));
-		Assert.Equal(Progress(2, 50, 30, 6), party.ProgressOf("abe", World.Nightmare));
+		// Level 2 with 50 over, from the visit's 150; entered full, so full for level 2 (40 and 9).
+		Assert.Equal(Progress(2, 50, 40, 9), party.ProgressOf(Hero, World.Nightmare));
+		Assert.Equal(Progress(2, 50, 40, 9), party.ProgressOf("abe", World.Nightmare));
 		Assert.Equal(Progress(1, 0, 30, 6), party.ProgressOf("bea", World.Nightmare));
+	}
+
+	[Fact]
+	public void RestartingTheLevel_AfterEnteringHurtAndLevellingUp_KeepsWhatWasEnteredWith()
+	{
+		// Entered below full (e.g. a debug preset or a visit that starts hurt) and reached level 2:
+		// the level is kept, and the reload does not heal past what was entered with.
+		PartyState party = TestRoster.Party();
+		party.SetHealthPoints(Hero, World.Nightmare, 10);
+		party.SetManaPoints(Hero, World.Nightmare, 2);
+		PartySnapshot entry = party.TakeSnapshot();
+
+		party.Award(World.Nightmare, 150);
+		party.SetHealthPoints(Hero, World.Nightmare, 1);
+		party.SetManaPoints(Hero, World.Nightmare, 1);
+
+		party.Restore(DefeatRules.Restoring(party, entry, World.Nightmare, DefeatOutcome.RestartLevel));
+
+		Assert.Equal(Progress(2, 50, 10, 2), party.ProgressOf(Hero, World.Nightmare));
+	}
+
+	[Fact]
+	public void RestartingTheLevel_HandlesHealthAndManaIndependently_WhenOnlyOneWasFullOnEntry()
+	{
+		// Entered with full health (30/30) and spent mana (2/6), then reached level 2 (40 and 9).
+		PartyState party = TestRoster.Party();
+		party.SetManaPoints(Hero, World.Nightmare, 2);
+		PartySnapshot entry = party.TakeSnapshot();
+
+		party.Award(World.Nightmare, 150);
+		party.SetHealthPoints(Hero, World.Nightmare, 1);
+		party.SetManaPoints(Hero, World.Nightmare, 1);
+
+		party.Restore(DefeatRules.Restoring(party, entry, World.Nightmare, DefeatOutcome.RestartLevel));
+
+		Assert.Equal(Progress(2, 50, 40, 2), party.ProgressOf(Hero, World.Nightmare));
 	}
 
 	[Theory]
@@ -150,10 +186,27 @@ public class DefeatRulesTests
 	[Fact]
 	public void ALevelForcedLowerDuringTheVisit_CutsWhatWasEnteredWith_ToWhatItGives()
 	{
-		// Entered at level 2, full; the debug overlay forced level 1 afterwards.
+		// Entered at level 2, full (25 and 12); the debug overlay forced level 1 afterwards.
 		PartyState party = TestRoster.Party();
 		party.Award(World.Fantasy, 10);
 		party.HealEveryone(World.Fantasy);
+		PartySnapshot entry = party.TakeSnapshot();
+		party.Restore(PartyEdits.WithLevel(party.TakeSnapshot(), party.Roster, Hero, World.Fantasy, 1));
+
+		PartySnapshot restored = DefeatRules.Restoring(party, entry, World.Fantasy, DefeatOutcome.RestartLevel);
+		party.Restore(restored);
+
+		Assert.Equal(Progress(1, 0, 20, 10), party.ProgressOf(Hero, World.Fantasy));
+	}
+
+	[Fact]
+	public void ALevelForcedLowerDuringTheVisit_CutsHurtEntryAboveTheNewMost_ToWhatItGives()
+	{
+		// Entered at level 2, hurt (22/25 and 11/12), still above level 1's most (20 and 10).
+		PartyState party = TestRoster.Party();
+		party.Award(World.Fantasy, 10);
+		party.SetHealthPoints(Hero, World.Fantasy, 22);
+		party.SetManaPoints(Hero, World.Fantasy, 11);
 		PartySnapshot entry = party.TakeSnapshot();
 		party.Restore(PartyEdits.WithLevel(party.TakeSnapshot(), party.Roster, Hero, World.Fantasy, 1));
 

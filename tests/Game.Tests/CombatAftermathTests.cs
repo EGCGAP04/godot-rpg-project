@@ -274,7 +274,7 @@ public class CombatAftermathTests
 	[Fact]
 	public void ApplyTo_LeavesOutOfTheAward_AMemberWhoLeftThePartyDuringTheFight()
 	{
-		// The debug overlay can open over a fight and dismiss a member.
+		// Defensively, if a member somehow left the party while the fight was on.
 		PartyState party = HeroAndAbe();
 		(CombatLineup lineup, CombatRunner runner) = AWinWhereTheHeroTakesFiveWithAbe(party);
 		party.Dismiss("abe");
@@ -406,7 +406,7 @@ public class CombatAftermathTests
 		(CombatLineup lineup, CombatRunner runner) = AWinWithABomb(inventory);
 		CombatAftermath aftermath = CombatAftermath.Of(lineup, runner);
 
-		// The debug overlay took the bomb away while the fight was on.
+		// Defensively, if the inventory somehow lost the bomb while the fight was on.
 		inventory.Spend(World.Fantasy, "bomb", 1);
 		aftermath.ApplyTo(inventory);
 

@@ -103,7 +103,7 @@ public class CombatResultPagesTests
 	[Fact]
 	public void AnAwardNobodyReceives_SaysNothingAboutIt()
 	{
-		// Everyone left standing dismissed from the debug overlay during the fight: the award
+		// Defensively, if everyone left standing left the party during the fight: the award
 		// still has the fight's experience, and no member to give it to.
 		PartyState party = PartyOf("abe");
 		CombatAftermath aftermath = TestFights.AWinWhereTheLastGoesDown(party);

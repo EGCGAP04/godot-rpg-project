@@ -29,7 +29,9 @@ public enum DefeatOutcome
 /// <b>Losing is going back to the last save point,</b> and until M9 the world's start stands
 /// in for it: <c>Main</c> takes a snapshot of the party and of that world's inventory on
 /// entering a world, and a defeat reloads the world with them. The health and mana go back to
-/// what they were then, which is usually the most, since entering heals, but not always: the
+/// what they were then — in full for the kept level when the character entered full, which is
+/// the usual case since entering heals; when a character entered below their most (as from a
+/// debug preset, or a visit that starts below full), that value comes back instead: the
 /// reload itself does not heal.
 /// </para>
 /// <para>
@@ -67,10 +69,13 @@ public static class DefeatRules
 	/// and experience there too. The members and the other worlds stay as they are now.
 	/// </summary>
 	/// <remarks>
-	/// The whole roster goes back, members or not, as entering healed the whole roster. A level
-	/// forced lower from the debug overlay during the visit can leave less room than there was
-	/// on entering; with the level kept, the health and mana are then cut to what it gives, so
-	/// the snapshot is always one <see cref="PartyState.Restore"/> accepts.
+	/// The whole roster goes back, members or not, as entering healed the whole roster. A
+	/// character who entered at full health (or full mana) and kept a higher level comes back
+	/// at the new level's full health (or mana); one who entered below their most comes back
+	/// at what they entered with. A level forced lower from the debug overlay during the visit
+	/// can leave less room than there was on entering; with the level kept, the health and
+	/// mana are then cut to what it gives, so the snapshot is always one
+	/// <see cref="PartyState.Restore"/> accepts.
 	/// </remarks>
 	/// <param name="party">The party as it is now.</param>
 	/// <param name="entry">The party's snapshot taken on entering the world.</param>
@@ -109,9 +114,17 @@ public static class DefeatRules
 		if (!entered.TryGetValue(now.Id, out CharacterProgress then))
 			throw new ArgumentException($"The snapshot taken on entering the {now.World} world has no progress for '{now.Id}' there.", "entry");
 
+		CharacterValues character = party.Roster.Get(now.Id);
 		LevelProgress level = keepsTheExperience ? now.Progress.Level : then.Level;
-		BaseStats most = party.Roster.Get(now.Id).StatsAt(now.World, level.Level);
+		BaseStats atEntry = character.StatsAt(now.World, then.Level.Level);
+		BaseStats most = character.StatsAt(now.World, level.Level);
 
-		return new CharacterProgress(level, Math.Min(then.HealthPoints, most.HealthPoints), Math.Min(then.ManaPoints, most.ManaPoints));
+		int health = RestoredPool(then.HealthPoints, atEntry.HealthPoints, most.HealthPoints);
+		int mana = RestoredPool(then.ManaPoints, atEntry.ManaPoints, most.ManaPoints);
+
+		return new CharacterProgress(level, health, mana);
 	}
+
+	private static int RestoredPool(int atEntryValue, int atEntryMost, int nowMost) =>
+		atEntryValue >= atEntryMost ? nowMost : Math.Min(atEntryValue, nowMost);
 }

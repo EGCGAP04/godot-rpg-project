@@ -134,12 +134,14 @@ public partial class DebugTools : Node
 		if (IsOpen)
 			return;
 
-		Pause.Instance.Add(PauseReason.DebugOverlay);
-
 		// Under the root, after the main scene, so it is the last node in the tree. Godot
 		// hands _Input to the last node first.
 		_overlay = GD.Load<PackedScene>("res://Debug/debug_overlay.tscn").Instantiate<DebugOverlay>();
 		GetTree().Root.AddChild(_overlay);
+
+		// Paused only once the overlay is in the tree, so a failure above cannot leave the
+		// game paused with nothing open to unpause it.
+		Pause.Instance.Add(PauseReason.DebugOverlay);
 	}
 
 	/// <summary>Closes the overlay, and unpauses the tree unless something else holds it paused.</summary>
