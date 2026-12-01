@@ -28,7 +28,7 @@ Game/ (res://)
 │   ├── Fonts/        # Shared fonts used across the project
 │   ├── Scripts/      # Generic utilities, extensions, helper classes
 │   └── Theme/        # Global UI theme resources
-└── Autoloads/       # Global singletons (GameState, DecisionRegistry, Party, Inventory)
+└── Autoloads/       # Global singletons (Pause, GameState, DecisionRegistry, Party, Inventory)
 ```
 
 `Shared/` holds anything that doesn't belong to a single feature. `Autoloads/` is kept separate since it's infrastructure, not a feature.
@@ -86,20 +86,20 @@ The flow is:
 
 1. `Enemy` (an `Area2D`) detects player contact and emits `CombatTriggered(enemy)`.
 2. The `WorldScene` re-emits it as `CombatRequested(enemy)`.
-3. `Main` (on `main.tscn`) handles it: it instances `combat_screen.tscn`, hands it the group of enemies the touched enemy carries, adds it as a child and sets `GetTree().Paused = true`.
-4. When the fight is over and the screen has faded out, `CombatScreen` emits `CombatFinished`, and `Main` reads what it left from its `Aftermath`. `Main` frees the enemy after a win (`DefeatsTheEnemy`), sends the player back to the spawn after a loss (`SendsThePlayerBack`), and after a flight does neither. Then it frees the overlay, unpauses, and only then writes the fight into the party, takes the items it spent out of the inventory, and records it in the decision registry (see [After a fight](#after-a-fight) and [Fights](#fights) for why last).
+3. `Main` (on `main.tscn`) handles it: it instances `combat_screen.tscn`, hands it the group of enemies the touched enemy carries, adds it as a child and, once the screen has started (`CombatScreen.Started`), pauses the tree for `PauseReason.Combat` (see [The Pause](#the-pause)).
+4. When the fight is over and the screen has faded out, `CombatScreen` emits `CombatFinished`, and `Main` reads what it left from its `Aftermath`. `Main` frees the enemy after a win (`DefeatsTheEnemy`); after a loss (`IsTotalDefeat`) it blacks its own fade out at once and asks for the world to be reloaded (see [Defeat and Healing](#defeat-and-healing)); after a flight it does neither. Then it frees the overlay, removes the fight's reason to pause, and only then writes the fight into the party, takes the items it spent out of the inventory, and records it in the decision registry (see [After a fight](#after-a-fight) and [Fights](#fights) for why last).
 
 `Main` is the coordinator because it is the only node that sees both the `Player` and the world — the `Player` is a **sibling** of the world scene, not a child of it. It holds a `WorldScene`, never a concrete world, so the same flow works in all three.
 
 Five details are load-bearing:
 
-- **The overlay must be added deferred.** The trigger fires inside a physics callback (`body_entered`), where adding or freeing nodes is not allowed, so `Main` uses `CallDeferred(MethodName.StartCombat)`, with no arguments: the enemy waits in `_pendingEnemy`.
+- **The overlay must be added deferred.** The trigger fires inside a physics callback (`body_entered`), where adding or freeing nodes is not allowed, so `Main` uses `CallDeferred(MethodName.StartCombat)`, with no arguments: the fight waits in `_pendingFight`, its group and the enemy on the map that asked for it. A fight the debug tooling starts has no enemy (see [Presets](#presets)).
 - **`CombatScreen` sets `process_mode = 3` (Always).** Otherwise the paused tree would freeze the overlay too, and the clock of its log would never run.
 - **The group is assigned before `AddChild`,** so it is already set when `CombatScreen._Ready()` runs.
 - **The player is spawned from `Main._EnterTree()`, not `_Ready()`.** A `CharacterBody2D` registers its transform with the physics server when it enters the tree, and a parent's `_EnterTree` runs before its children enter, so spawning there is what keeps the server from ever seeing the position authored in `main.tscn`. Moving the player afterwards leaves enemy areas paired against that stale transform for one frame, which reports a contact — a `body_entered` followed immediately by `body_exited` — that never happened. `WorldScene.PlayerSpawnPosition` is a computed property rather than a value cached in `_Ready` for the same reason: it has to be readable before the world's `_Ready` has run.
 - **The fade tween is created on the `ScreenFade` node itself** (`CreateTween()`), not on the tree. A tween is bound to the node that creates it and follows that node's process mode, and `UI/screen_fade.tscn` sets `process_mode = Always`, which is what keeps the fade playing while the world is paused. The same scene is reused for world transitions, so the two never drift apart in colour or duration.
 
-`Main` also guards against starting more than one combat: a trigger arriving while a fight is pending or running is ignored, which matters when two enemies overlap the player in the same frame. The same guard also holds for a short cooldown after a fight ends, so a player who loses and respawns inside another enemy's area is not pulled straight into the next fight. An enemy that carries no group is refused before anything pauses, with an error in the log; the screen itself falls back to `demo_patrol` only when it is the scene's root, and throws anywhere else.
+`Main` also guards against starting more than one combat: a trigger arriving while a fight is pending or running is ignored, which matters when two enemies overlap the player in the same frame. The same guard also holds for a short cooldown after a fight ends, so a player who wins or flees next to another enemy is not pulled straight into the next fight. An enemy that carries no group is refused before anything pauses, with an error in the log; the screen itself falls back to `demo_patrol` only when it is the scene's root, and throws anywhere else. **A fight with nobody standing is refused before the screen is built** (`CombatLineup.AnyoneStanding`), with an error in the log and nothing paused: only a debug preset or the debug overlay can leave the party there, since whoever goes down leaves a fight with 1 health point. And a screen whose `_Ready` failed for any other reason never sets `Started`, so `Main` frees it instead of pausing: an exception in `_Ready` is logged by Godot and never reaches the code that added the node, and a pause then left the game on a black screen.
 
 **The cooldown delays a contact; it does not drop it** (#105). `body_entered` fires once per entry, so a contact refused while the cooldown ran is never reported again. A flight is the first ending that leaves the player on the enemy, and measuring it found the gap: standing still, or stepping off and back on before the second was over, the player stood on the enemy and no fight ever started. So when a cooldown ends, `Main.RecheckContacts` asks, through `OnCombatRequested` and its rules like any contact, for the fight against an enemy the player still touches; with several, the first in the tree. It runs on the next physics frame rather than in the timer's callback, because the timer ignores the pause: a cooldown that ends behind the menu, the debug overlay or a forced conversation is checked once the tree runs again (measured with the menu), and one behind a voluntary conversation is queued like any contact. Stepping off for good before the end starts nothing.
 
@@ -113,7 +113,7 @@ The flow mirrors the combat one:
 2. The `WorldScene` re-emits it as `TransitionRequested`.
 3. `Main` fades to black, then calls `GameState.Advance()`.
 4. `GameState` asks `CycleProgression` for the next position, passing the worlds the decision registry has open at that moment, and emits `CycleChanged` when the cycle changes, then `WorldChanged`.
-5. `Main` swaps the world scene, places the player at its `PlayerSpawn`, and fades back in.
+5. `Main` swaps the world scene, places the player at its `PlayerSpawn`, heals everyone there, takes the snapshot a defeat goes back to (see [Defeat and Healing](#defeat-and-healing)), and fades back in.
 
 `main.tscn` authors **no** world at all. `Main` builds the first one from `GameState.CurrentWorld` in `_EnterTree`, exactly as it builds every later one, so there is one source of truth for which world the run is in rather than a scene and an Autoload that have to agree.
 
@@ -130,6 +130,48 @@ Three fixes that look obviously right were tried and **measured to fail**, each 
 What works is refusing the trigger: `Main` ignores combat requests while a transition is in flight and for `CombatCooldown` after one completes. Both were confirmed active at the instant the phantom arrived. This is the same mechanism already used after a lost fight. Until #105 the same trade-off came with it: a player who genuinely landed on an enemy at the new world's spawn was not pulled into a fight either, because `body_entered` does not fire again once the cooldown lapses. Now the check at the cooldown's end pulls them in a second after arriving, and it does not bring the phantom back: a second later the phantom pair is gone, and the check finds nothing (measured with an enemy where the player stood in the outgoing world, and one at the incoming world's spawn). Right after a respawn, `OverlapsBody` still reads the stale pair, as #40 found; a second later it no longer does.
 
 **Do not "simplify" this by removing the guards and relying on ordering.** It has been tried.
+
+## Defeat and Healing
+
+How the party gets its health and mana back, and what losing a fight does, in each world (#107). Until M9 there are no saves, so the world's start stands in for the last save point.
+
+### Healing on entering a world
+
+**Health and mana come back in full on entering a world, and last from one fight to the next within a visit.** It is the design's healing on switching worlds. `Main.SwapWorld` calls `PartyState.HealEveryone(world)` once the new world is in: every character of the roster, in the party or not, so nobody rejoins with the wounds of another cycle. Only there, on a transition, and never at startup, so what a debug preset sets stands. Nothing heals after a fight: a member who went down stays at 1 health point, and the others at what they had left.
+
+### Defeat per world
+
+**Losing means the whole party is knocked out.** `CombatAftermath.IsTotalDefeat` says so, and `Combat/DefeatRules`, engine-free, says what it does in each world:
+
+| World | `DefeatRules.For` | What comes back |
+|---|---|---|
+| Real, Fantasy | `GameOver` | Health, mana and items as on entering, and the experience and levels too, as loading a save would |
+| Nightmare | `RestartLevel` | Health, mana and items as on entering; the experience is kept, since the Nightmare saves constantly |
+
+**Both reload the world from its start:** a new instance of its scene, with its enemies back and the player at its spawn, in the same world and cycle, so nothing goes through `WorldChanged`. **Neither touches who is in the party, the other worlds, or the flags:** the game is to remember decisions and defeats, and the defeat stays in the history. The world's opening conversation runs again, as on entering. M9 changes only the Game Over: its screen, and loading the last save.
+
+**What comes back is the snapshot taken on entering,** in memory until M9 saves it. `Main.RememberEntry` keeps the whole party's snapshot and that world's inventory: at startup, after the debug preset (which `DebugTools` applies in its own `_EnterTree`, before `Main`'s), and in `SwapWorld`, after the heal. **Never on a reload:** taken then, it would hold the items the lost fight spent and a party knocked out. `DefeatRules.Restoring` builds the party to restore from it, engine-free: that world's health and mana as they were — in full for the kept level when the character entered full, so levelling up in the Nightmare before a defeat restores the new level's full health and mana — its levels and experience too with a Game Over, and everything else as it is now. It does not heal someone who entered below their most: a run that started hurt from a preset (or a visit that starts below full) loses back to what it entered with. A level forced lower from the debug overlay during the visit cuts the health and mana to what it gives, so `PartyState.Restore` always accepts the result.
+
+### The order after a defeat
+
+`CombatScreen` fades its own cover to black before it emits `CombatFinished`, while `Main`'s fade is still clear. So `OnCombatFinished`, with a defeat:
+
+1. Sets `Main`'s fade to black at once (`SetAlpha`), before the screen goes, so the map never shows for a frame between the fight and the reload. The enemy is not freed: the whole world comes back.
+2. Asks `ConversationRules.CanTransition`, as any transition does. Nothing can refuse it today; if something ever does, the fade goes back to clear and the player stays where they are, with an error in the log.
+3. Sets `_transitioning` before removing the fight's reason to pause, so the first physics frame already refuses a contact, and starts no cooldown of its own: the reload starts one, and two at once cut each other short (#66).
+4. Asks for `RestartWorld` deferred, before anything that could fail, then writes what the fight left and records it, as after any fight.
+
+`RestartWorld` swaps the world, starts the cooldown, fades in, and restores the snapshot last, so a failure there leaves the world reloaded and visible. **The reload is the phantom contact of #61 at its worst:** the enemy that won comes back where it was, and the player was touching it. Measured headless: the contact arrives with the player at the spawn and is refused, by `_transitioning` and by the cooldown; with only the cooldown it is still refused; with neither, a phantom fight starts.
+
+## The Pause
+
+**The tree is paused through one owner, the `Pause` autoload** (#107), which knows every reason it is paused for. `PauseReasons`, engine-free in `Shared/Scripts/`, is the set of reasons, `PauseReason`: `Combat`, `ForcedConversation`, `Menu` and `DebugOverlay`. Whoever stops the world adds its reason and removes it when done, and `Pause` sets `GetTree().Paused` after every change, to whether any reason is left. Adding a reason already held, or removing one that is not, throws: each caller already guards against doing it twice, so one that does is a bug to see.
+
+Before it, four places wrote the pause, and each guessed whether the pause was its own. Two cases were measured broken: with the debug overlay open during a fight's fade out, the fight unpaused the tree and the player walked behind the overlay; and a forced conversation that started with the overlay open was unpaused when it closed. Both hold the tree paused now.
+
+- **It is the first autoload,** because `DebugTools` reaches it, and the rest may.
+- **No other script writes the pause.** `PauseOwnerTests` reads every script of the game as text and refuses a `.Paused =` or a `Set("paused", …)` outside `Autoloads/Pause.cs`, and requires `Pause` first under `[autoload]`.
+- **The inventory outside a fight, when it exists, asks for no reason:** it never pauses a world.
 
 ## Dialogue Flow
 
@@ -166,12 +208,12 @@ Both keep the player still, through `Player.CanMove`, and every exit closed. Hel
 
 The status screen is the player's menu, for now its only page: one member of the party at a time, with their level and base stats in the world the run is in (#92). It is the fourth thing `Main` coordinates, and it follows the dialogue box's shape:
 
-1. `Main` reads `open_menu` in `_UnhandledInput`. If `MenuRules.CanOpen` allows, it adds `UI/status_screen.tscn` and pauses the tree, remembering whether it was the one that paused it, as the debug overlay does.
-2. The screen emits `Closed` on `open_menu` or `cancel`, and `Main` frees it and unpauses only if the pause was its own.
+1. `Main` reads `open_menu` in `_UnhandledInput`. If `MenuRules.CanOpen` allows, it adds `UI/status_screen.tscn` and pauses the tree for `PauseReason.Menu` (see [The Pause](#the-pause)).
+2. The screen emits `Closed` on `open_menu` or `cancel`, and `Main` frees it and removes the menu's reason, which unpauses the tree unless something else holds it.
 
 **The menu opens only while exploring.** `MenuRules`, an engine-free class beside `ConversationRules`, reads the same `GameActivity`: not during a fight, a transition or a conversation of either kind, not while a fight waits to start, and not over a menu already open. While it is open, `GameActivity.MenuOpen` makes `ConversationRules` refuse a fight, a conversation and every exit. The exit matters because the debug overlay can open over the screen and ask for a jump, which would change the world behind it. A fight is refused rather than queued: the tree is paused, physics with it, so no enemy can reach the player meanwhile.
 
-**Whether a menu pauses the Nightmare world is open in the design.** It pauses today, and is to be looked at again when the timer exists.
+**The menu pauses every world, the Nightmare's timer included** (decided 2026-11-27). The inventory, when it exists, will pause none.
 
 ### What it shows
 
@@ -450,7 +492,7 @@ It holds exactly `fantasy` and `nightmare`; the Real world has no condition, sin
 
 With around a hundred endings planned, checking them by playing each through by hand is not viable, so the decision registry has tooling of its own (#75). It is small on purpose and grows with the game. It exists in debug builds only: the `DebugTools` autoload frees itself when `OS.IsDebugBuild()` is false, and `DebugTools.Instance` stays null. Confirming nothing of it reaches a release export waits for the export configuration.
 
-The logic is engine-free, as in the rest of the game. `DebugPreset` reads and checks a preset, `DebugArguments` reads the command line, `SnapshotShelf` keeps the snapshots of the registry, the party and the inventory, `PartyEdits` forces a level and `DerivedStatsTable` lists the derived stats, all five covered by tests. `DebugTools`, `DebugOverlay`, `PartyPanel` and `InventoryPanel` are the nodes around them.
+The logic is engine-free, as in the rest of the game. `DebugPreset` reads, checks and applies a preset, `DebugArguments` reads the command line, `SnapshotShelf` keeps the snapshots of the registry, the party and the inventory, `PartyEdits` forces a level and `DerivedStatsTable` lists the derived stats, all five covered by tests. `DebugTools`, `DebugOverlay`, `PartyPanel` and `InventoryPanel` are the nodes around them.
 
 ### The overlay
 
@@ -467,9 +509,11 @@ The logic is engine-free, as in the rest of the game. `DebugPreset` reads and ch
 
 **Every change goes through the registry's API,** so its signals fire as if the game had made it: a number is set by adding the difference with `AddToCounter`. The overlay follows `FlagChanged`, so a change the game makes while it is open shows too. Its rows are built from the catalogue each time it opens.
 
-**Opening pauses the tree unless something already had, and closing unpauses it only if opening paused it,** so a fight or a forced conversation stays paused behind it. The one gap: a forced conversation that starts while the overlay is open, which only a world's fade in can do, is unpaused when it closes. While the box, the combat screen and the status screen ignore input, nothing behind the overlay reacts to a key pressed in it (see [The box and its input](#the-box-and-its-input)). `DebugTools` emits `OverlayClosed` once it has closed, for whatever lost the keyboard focus to it.
+**Opening pauses the tree for `PauseReason.DebugOverlay`, and closing removes that reason only,** so a fight or a forced conversation behind it stays paused, one that started while it was open included, and a fight that ends behind it does not set the world running (see [The Pause](#the-pause)). While the box, the combat screen and the status screen ignore input, nothing behind the overlay reacts to a key pressed in it (see [The box and its input](#the-box-and-its-input)). `DebugTools` emits `OverlayClosed` once it has closed, for whatever lost the keyboard focus to it.
 
 **The overlay's text fields have a whole border,** set on its theme. The default theme draws a field as a line under it with rounded ends, which at the overlay's size read as a box with its bottom border cut.
+
+**While a fight is in progress, the overlay changes neither the party nor the items, and restores no snapshot** (#107). The fight took its own copy of both when it started, and writes it back when it ends, over whatever was changed meanwhile: an edit that reached it would also break its count of items, the orders already given and the combatants' fixed positions. So the party and items panels lock themselves, every snapshot's *Restore* is disabled, and the overlay says *A fight is in progress* under where the run is. Choosing a character or a world to look at, taking a snapshot, the flags, the language and the jump still work; `Main` refuses the jump during a fight anyway. `CombatScreen` calls `DebugTools.SetFightInProgress` once it has started and as it leaves the tree, after `Main` has written the fight back, and `DebugTools.FightChanged` lets everything follow it, so a fight that ends with the overlay open unlocks it (measured headless). A long boss fight may one day want a *Current fight* section with narrow edits on the fight itself; nothing needs it yet.
 
 ### The party panel
 
@@ -478,13 +522,14 @@ The logic is engine-free, as in the rest of the game. `DebugPreset` reads and ch
 - **In party** puts the character in or out through `TryRecruit` and `TryDismiss`, and shows a refusal in the party's own words. It is disabled for the protagonist.
 - **Set** puts the character at a level. The game never sets a level, so `PartyState` has no method for it: `PartyEdits.WithLevel` edits a copy of `TakeSnapshot`'s snapshot and `Restore` applies it, with the checks a loaded save gets. The experience towards the next level goes to 0, and health points and mana points are cut down to what the level gives, never raised. In the Real world the only level is the age.
 - **Give to party** calls `Award`, so every member receives the whole amount, as after a fight won, and the Real world gives none.
+- **HP** and **MP**, with their own **Set**, put the character's health and mana in that world through `SetHealthPoints` and `SetManaPoints` (#107). The boxes go from 0 to the most, so the party's clamp never cuts what is set; a health of 0 leaves the character knocked out.
 - **The derived stats** of the character at that level, against an attack and against a skill, from `DerivedStatsTable` over the tuning in `stat_tuning.tres`: armor reduction, critical chance, hit chance, critical damage and evasion rate. The design hides them from the player, so this is the only place they show. The escape rate is not there: it compares two sides of a fight.
 
-The panel follows the party's events, so a change made elsewhere shows in it, and what it changes shows on the status screen behind the overlay.
+The panel follows the party's events, so a change made elsewhere shows in it, and what it changes shows on the status screen behind the overlay. During a fight every one of these is disabled.
 
 ### The items panel
 
-`Debug/InventoryPanel` is the overlay's items section (#106), built in code from the catalogue, so a new item shows without touching it. For a world chosen there, the current one first, it lists every item with its count and a button to add one and one to take one away. They go through `InventoryState.Add` and `Spend`, and a button is disabled where it would pass 0 or `MaximumCount`. The panel follows `ItemsChanged`, so a fight's spending and a restore show in it.
+`Debug/InventoryPanel` is the overlay's items section (#106), built in code from the catalogue, so a new item shows without touching it. For a world chosen there, the current one first, it lists every item with its count and a button to add one and one to take one away. They go through `InventoryState.Add` and `Spend`, and a button is disabled where it would pass 0 or `MaximumCount`, and every one during a fight. The panel follows `ItemsChanged`, so a fight's spending and a restore show in it.
 
 It is the one way, for now, to give an item that is not in the starting inventory, the Real world's included, where none heals. A fight in the Real world leaves such an item out (see [From the party to the fight, and back](#from-the-party-to-the-fight-and-back)).
 
@@ -514,10 +559,34 @@ A preset is a state for the game to start in. The project's presets live in `Deb
 }
 ```
 
-- `format` and `description` are required; `world` (`real`, `fantasy` or `nightmare`), `cycle` (from 1) and `do` are not. The run starts in the Real world, cycle 1, unless the preset says otherwise.
+- `format` and `description` are required; `world` (`real`, `fantasy` or `nightmare`), `cycle` (from 1), `do`, `fight`, `seed`, `party` and `items` are not. The run starts in the Real world, cycle 1, unless the preset says otherwise.
 - `do` holds effects in the dialogue's effect language (see [Conditions and effects](#conditions-and-effects)). Every flag starts at its starting value, so `add example.times_met 3` sets the counter to 3. A preset may change a persistent flag, since it describes the whole game, not one slot.
 - `do` can change the party too: `recruit demo_friend` starts with the friend recruited, as `with_friend.json` does. The party starts with the protagonist alone, so a `dismiss` only makes sense after a `recruit`.
-- It is read through `StrictJson` and `FlagEffectParser`, and `Validate` checks its flags against the catalogue in `FlagUses`' words and its characters against the roster in `PartyUses`'. `EveryPresetInTheProject_IsValid` runs it over every preset in the project, and fails when it finds none.
+- It is read through `StrictJson` and `FlagEffectParser`, and `Validate` checks its flags against the catalogue in `FlagUses`' words and its characters against the roster in `PartyUses`'.
+
+Since #107 a preset can also start a fight and set what the party starts with:
+
+```json
+{
+	"format": 1,
+	"description": "The hero alone, hurt and with no potions, against the wall, with a seed that loses.",
+	"world": "fantasy",
+	"fight": "demo_wall",
+	"seed": 1,
+	"party": {
+		"demo_hero": { "hp": 3, "mp": 0 }
+	},
+	"items": {
+		"demo_potion": 0
+	}
+}
+```
+
+- **`fight`** is a group's id, and its file is `Enemy/Encounters/<id>.tres`. `Main` starts the fight once the first fade in ends, **in place of the world's opening conversation**, which would hold it off, and says so in the log. It goes through the rules a contact takes, with no enemy on the map, and a loss reloads the world as any does. The combat screen run on its own fights it instead of `demo_patrol`.
+- **`seed`**, from 0 to `int.MaxValue`, makes every fight of the run use it, so a fight repeats from the seed it printed. The log adds *(fixed)* to it.
+- **`party`** sets the health (`hp`) and mana (`mp`) of characters of the roster, members or not, and **`items`** the counts of the inventory, both in the world the run starts in. **They are applied last,** after the command line's world, which changes the most a character has, and after `do`, so a recruit has happened. **Nothing is cut to fit:** a value from 0 to the most at the level the character has then, and a count from 0 to 99, or the game stops. `hp: 0` starts a character knocked out, the one way to try a fight with nobody standing. They are read only from a file; the command line has no argument for them.
+- `Validate` also checks the characters and items named against the roster and the catalogue, and that the group exists; `ApplyPartyAndItems` checks every number before it sets any. `EveryPresetInTheProject_Applies_OverTheGamesFiles` reads, checks and applies every preset in the project over the game's own flags, characters, items and groups, and fails when it finds none.
+- `lose_to_the_wall.json` loses in every world, chosen with `--world`, and `fight_patrol.json` wins with the newcomer knocked out and the others hurt. Their seeds were chosen by running them headless.
 
 **A preset is applied from the command line,** with the arguments after `--`, which Godot hands the game through `OS.GetCmdlineUserArgs()`:
 
@@ -526,15 +595,15 @@ godot --headless --path . --quit-after 800 -- --preset res://Debug/Presets/no_fa
 godot --headless --path . --quit-after 800 -- --world fantasy --cycle 2 --do "set demo.stayed_up"
 ```
 
-`--preset` takes a `res://` or an absolute path, once. `--world` and `--cycle` appear once at most, and `--do` as often as wanted; all three apply on top of the file, the effects after its own. **Anything else is an error, never skipped,** since a run that quietly ignored a misspelt argument would start in another state than the one asked for and look as if it had worked.
+`--preset` takes a `res://` or an absolute path, once. `--world`, `--cycle`, `--fight` and `--seed` appear once at most, and `--do` as often as wanted; all of them apply on top of the file, the effects after its own. **Anything else is an error, never skipped,** since a run that quietly ignored a misspelt argument would start in another state than the one asked for and look as if it had worked.
 
-**`DebugTools` applies it in `_EnterTree`,** registered after `DecisionRegistry` under `[autoload]`, so the registry exists and `Main` has not yet read `GameState`. `GameState.StartAt` sets the start without any signal, so the preset's cycle flags are not reset; it refuses once the main scene is in the tree (the main scene is already `CurrentScene` while the autoloads enter, so it checks `IsInsideTree`). Then it prints the world, the cycle, every flag and the party's members, so a headless run leaves its state in the log.
+**`DebugTools` applies it in `_EnterTree`,** registered after `DecisionRegistry`, `Party` and `Inventory` under `[autoload]`, so their state exists and `Main` has not yet read `GameState` nor taken the snapshot a defeat goes back to. `GameState.StartAt` sets the start without any signal, so the preset's cycle flags are not reset; it refuses once the main scene is in the tree (the main scene is already `CurrentScene` while the autoloads enter, so it checks `IsInsideTree`). Then it prints the world, the cycle, every flag, each member's health and mana, the world's items, and the fight and seed if there are any, so a headless run leaves its state in the log. It keeps the fight (`StartingFight`) and the seed (`FixedSeed`) for `Main` and the combat screen to read.
 
-**A preset that cannot be applied stops the game with exit code 1,** and says why: a file that cannot be read or is malformed, an unknown argument, a flag misused, a character that does not exist, or an effect the party refuses. A run that went on in the default state would look like one that worked, the same false result the terminal marker of a headless run exists to catch.
+**A preset that cannot be applied stops the game with exit code 1,** and says why: a file that cannot be read or is malformed, an unknown argument, a flag misused, a character, an item or a group that does not exist, an effect the party refuses, or a health, mana or count out of range. A run that went on in the default state would look like one that worked, the same false result the terminal marker of a headless run exists to catch.
 
 ## Engine-Free Game Logic
 
-Rules that are pure decisions — how much damage an attack does, whether a fight is over, who won — live in plain C# classes with no Godot base type and no `using Godot;`, next to the feature they belong to — `World/CycleProgression.cs`, `Player/DirectionResolver.cs`, the whole dialogue format in `Dialogue/`, the reading and checking of the translation tables in `Localization/`, the decision registry's state and world access in `Decisions/`, the debug tooling's presets, command line, snapshots, forced levels and table of derived stats in `Debug/`, the stat formulas, the growth of stats and the experience curves in `Stats/`, a character's values and the roster's in `Characters/`, an enemy's values and a group's in `Enemy/`, skills and their effects in `Skills/`, the items, their catalogue and the inventory's state in `Items/`, the party's state in `Party/`, what the status screen shows (`Party/StatusSheet.cs`, `UI/StatusText.cs`), the combat core in `Combat/` (its dice, the damage pipeline, the turn order, the runner of a fight, who goes into one and what it leaves, the menu's way through a round and the screen's text), the strict reading of data files (`Shared/Scripts/StrictJson.cs`), the rules for conversations (`Dialogue/ConversationRules.cs`), for the menu (`UI/MenuRules.cs`) and for facing something (`Player/Facing.cs`), and in `UI/`, one press per push of the stick (`StickPresses.cs`) and where the focus goes in a grid of entries (`GridFocus.cs`). The `Node` keeps what actually needs the engine: child nodes, input, timers, tweens, signals and UI.
+Rules that are pure decisions — how much damage an attack does, whether a fight is over, who won — live in plain C# classes with no Godot base type and no `using Godot;`, next to the feature they belong to — `World/CycleProgression.cs`, `Player/DirectionResolver.cs`, the whole dialogue format in `Dialogue/`, the reading and checking of the translation tables in `Localization/`, the decision registry's state and world access in `Decisions/`, the debug tooling's presets, command line, snapshots, forced levels and table of derived stats in `Debug/`, the stat formulas, the growth of stats and the experience curves in `Stats/`, a character's values and the roster's in `Characters/`, an enemy's values and a group's in `Enemy/`, skills and their effects in `Skills/`, the items, their catalogue and the inventory's state in `Items/`, the party's state in `Party/`, what the status screen shows (`Party/StatusSheet.cs`, `UI/StatusText.cs`), the combat core in `Combat/` (its dice, the damage pipeline, the turn order, the runner of a fight, who goes into one and what it leaves, what a defeat does, the menu's way through a round and the screen's text), the strict reading of data files (`Shared/Scripts/StrictJson.cs`), the reasons the tree is paused for (`Shared/Scripts/PauseReasons.cs`), the rules for conversations (`Dialogue/ConversationRules.cs`), for the menu (`UI/MenuRules.cs`) and for facing something (`Player/Facing.cs`), and in `UI/`, one press per push of the stick (`StickPresses.cs`) and where the focus goes in a grid of entries (`GridFocus.cs`). The `Node` keeps what actually needs the engine: child nodes, input, timers, tweens, signals and UI.
 
 The point is testability. A `Node` can only run inside a scene tree, so anything mixed into it can only be checked by playing the game; a plain class can be exercised directly by a unit test, and by a headless run, without an engine around it.
 
@@ -728,7 +797,7 @@ Being in the roster is not being in the party. The party starts with the protago
 
 - **Progress is per character and per world.** Everyone starts at `StartingLevel(world)` with everything full.
 - **Stats are still computed, never stored.** `StatsOf(id, world)` computes the `BaseStats` at the level the character has there now.
-- **Health points and mana points stay between 0 and what the level gives.** `SetHealthPoints` and `SetManaPoints` clamp, so callers never have to. `FullHeal` gives both back.
+- **Health points and mana points stay between 0 and what the level gives.** `SetHealthPoints` and `SetManaPoints` clamp, so callers never have to. `FullHeal` gives both back to one character, and `HealEveryone(world)` to the whole roster in a world, raising `ProgressChanged` once for each character it changed (see [Defeat and Healing](#defeat-and-healing)).
 - **Levelling up does not heal.** A level reached raises what the health points and mana points can be, and leaves the ones the character has as they are.
 - **`ProgressChanged` fires only on a real change,** and once everything the call changes has its value, like the registry's `FlagChanged`.
 
@@ -745,9 +814,9 @@ Being in the roster is not being in the party. The party starts with the protago
 The whole party fights, with its stats in the world the fight happens in, and **the party is not written while the fight is on**: the screen shows its own copy of the health, and the party is written once, at the end.
 
 1. When the fight is over, the screen builds its `CombatAftermath` and asks it for `PreviewAward`, and shows the result in pages: how it ended, the experience gained, a line for each member who reaches a level, and after a win a line for each who was down and gains nothing. `Combat/CombatResultPages` builds them, engine-free. A loss and a flight give nothing.
-2. Once the overlay is gone and the tree is unpaused, `Main.OnCombatFinished` calls the aftermath's `ApplyTo(party)`, which writes each member's health and mana and then gives the experience to those standing; then it heals the whole party, takes the items spent out of the inventory with `ApplyTo(inventory)`, and records the fight. The heal comes after the award so that a level reached is full too. Healing everyone after every fight is temporary: #107 gives each world its rules. The mana spent on skills does not carry from one fight to the next yet, for the same reason; the items spent do.
+2. Once the overlay is gone and the fight's reason to pause removed, `Main.OnCombatFinished` calls the aftermath's `ApplyTo(party)`, which writes each member's health and mana and then gives the experience to those standing; then it takes the items spent out of the inventory with `ApplyTo(inventory)`, and records the fight. **Nothing heals afterwards** (#107): the health and mana a fight leaves, and the items it spends, carry to the next fight, until entering a world gives the health and mana back. After a defeat, the reload then puts back what the world was entered with (see [Defeat and Healing](#defeat-and-healing)).
 
-All four come after unpausing for the reason [Fights](#fights) gives: an exception in a signal handler skips the rest of the handler, and anywhere earlier it would leave the game paused.
+All three come after unpausing for the reason [Fights](#fights) gives: an exception in a signal handler skips the rest of the handler, and anywhere earlier it would leave the game paused.
 
 ### The slot's snapshot
 
@@ -940,11 +1009,11 @@ Defending, focusing, meditating and heals roll nothing. Besides the pipeline's o
 - **A member who went down leaves with 1 health point and 1 mana point,** or 0 mana where their most is 0, whatever they had before: going down drains the mana too. They get none of the experience.
 - **After a loss everyone is down,** so everyone leaves that way, and there is no experience.
 - **After a flight there is no experience either,** for anyone: if the enemies already down gave some, the way to play a group would be to down its weakest and flee. Who went down before it leaves as any member down.
-- `Standing`, `Result`, `Outcome` for the history, `Experience` (the group's after a win, 0 otherwise), and what the fight does to the map: `DefeatsTheEnemy` after a win, `SendsThePlayerBack` after a loss, neither after a flight.
+- `Standing`, `Result`, `Outcome` for the history, `Experience` (the group's after a win, 0 otherwise), and what the fight does to the map: `DefeatsTheEnemy` after a win, `IsTotalDefeat` after a loss, which reloads the world (see [Defeat and Healing](#defeat-and-healing)), neither after a flight.
 
-`ApplyTo(party)` writes it: each member's health and mana first, since a level reached does not heal, then the experience for those standing. `PreviewAward(party)` is that award without writing it, for the screen to announce. The party should not change while a fight is on, but the debug overlay can open over one and dismiss a member; such a member still has their health written, and is left out of the award instead of making it fail.
+`ApplyTo(party)` writes it: each member's health and mana first, since a level reached does not heal, then the experience for those standing. `PreviewAward(party)` is that award without writing it, for the screen to announce. The party should not change while a fight is on, and since #107 the debug overlay cannot change it during one. A member no longer in the party still has their health written, and is left out of the award instead of making it fail.
 
-`ApplyTo(inventory)` takes `ItemsSpent` out of the fight's world, **however the fight ended:** spent is spent. The debug overlay can take items away during a fight too, so one with fewer left than were spent goes to 0 instead of failing. `Main` calls it after the party's heal and before the history, which stays last.
+`ApplyTo(inventory)` takes `ItemsSpent` out of the fight's world, **however the fight ended:** spent is spent. An item with fewer left than were spent goes to 0 instead of failing, though since #107 the debug overlay cannot take items away during a fight. `Main` calls it after the party and before the history, which stays last.
 
 ### The menu and the text
 
@@ -978,5 +1047,6 @@ Defending, focusing, meditating and heals roll nothing. Besides the pipeline's o
 - **The numbers shown follow the log, not the runner.** The runner works out a whole round up to the next enemy's attack at once; the screen keeps its own copy of each combatant's health, each member's mana and each focus, and copies into it the value each event carries as its line appears (`HealthAfter`, `ManaAfter`, `Focused.Rounds`), so the numbers move with the text. A member who goes down shows it with the hit that downs them: the focus line goes, and the mana shows 0, since going down drains it. When the orders begin the log has caught up, and the rounds a focus has left are read from the runner.
 - **The result ignores `confirm` for `ResultInputDelay`** (0.4 s) when it appears, so a player hurrying the log does not skip the first page. `confirm` turns the page, and after the last the screen fades out and emits `CombatFinished`.
 - **Input is read in `_Input`, and every press the screen uses is marked as handled,** like the status screen, and so is every event Godot's own navigation could act on (#120). With the debug overlay open it acts on nothing, though its stick still sees every release, and its clock stops.
-- **Every fight uses a random seed,** printed when it starts. Choosing one from the command line is #107's.
-- **Run on its own,** `combat_screen.tscn` fights `demo_patrol` in the world the game starts in. That fallback applies only when the screen is the scene's root; added anywhere else without a group, it throws.
+- **Every fight uses a random seed,** printed when it starts, unless the debug tooling fixed one with `--seed` or a preset's `seed` (#107): then every fight uses it, and the log says *(fixed)*.
+- **It tells the debug tooling when it has started and when it goes** (`DebugTools.SetFightInProgress`), so the overlay locks what the fight holds a copy of (see [The overlay](#the-overlay)).
+- **Run on its own,** `combat_screen.tscn` fights `demo_patrol`, or the group `--fight` names, in the world the game starts in. That fallback applies only when the screen is the scene's root; added anywhere else without a group, it throws.

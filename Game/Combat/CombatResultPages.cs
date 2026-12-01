@@ -30,7 +30,7 @@ public static class CombatResultPages
 	/// After a loss it is the one line: everyone was down, and nobody gains anything, so a
 	/// line per member would say nothing. After a flight too: nobody gains anything either.
 	/// After a win, one line per member who was down, after the levels, so the rule that
-	/// they gain nothing shows even though everyone is healed once the fight is over.
+	/// they gain nothing is stated clearly.
 	/// </remarks>
 	public static IReadOnlyList<string> Lines(CombatAftermath aftermath, ExperienceAward award, CharacterRosterValues roster, Func<string, string> translate)
 	{
@@ -53,8 +53,10 @@ public static class CombatResultPages
 
 		var lines = new List<string> { translate(Won) };
 
-		// A world with no experience, or a fight that gives none, says nothing about it.
-		if (award.Experience > 0)
+		// A world with no experience, or a fight that gives none, says nothing about it; nor
+		// does an award nobody receives, if everyone left standing is no longer in the party
+		// before the result.
+		if (award.Experience > 0 && award.Gains.Count > 0)
 			lines.Add(TextTemplate.Fill(translate(ExperienceGained), ("experience", award.Experience)));
 
 		foreach (MemberGain gain in award.Gains.Where(gain => gain.ReachesALevel))

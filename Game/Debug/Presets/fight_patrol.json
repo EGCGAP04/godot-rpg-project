@@ -1,0 +1,14 @@
+{
+	"format": 1,
+	"description": "The party of three against the patrol in the Fantasy world, the newcomer at 1 health, with a seed that wins with the newcomer knocked out and the others hurt: winning no longer heals.",
+	"world": "fantasy",
+	"fight": "demo_patrol",
+	"seed": 12,
+	"do": [
+		"recruit demo_friend",
+		"recruit demo_newcomer"
+	],
+	"party": {
+		"demo_newcomer": { "hp": 1 }
+	}
+}

@@ -181,12 +181,30 @@ public sealed class DecisionState : IFlagStore
 	/// has to know that all of them are good before applying the first.
 	/// </summary>
 	/// <exception cref="ArgumentException">
-	/// The snapshot names a flag the catalogue does not declare, declares as persistent or
+	/// The snapshot is missing its flags, its counters, its history or one of the history's
+	/// fights; or it names a flag the catalogue does not declare, declares as persistent or
 	/// declares with the other type, or holds a negative counter.
 	/// </exception>
 	public void CheckSnapshot(SlotSnapshot snapshot)
 	{
 		ArgumentNullException.ThrowIfNull(snapshot);
+
+		// Checked here, not left to Restore: it assigns the flags before it reaches the
+		// history, so a missing history would fail with the flags already changed.
+		if (snapshot.Flags == null)
+			throw new ArgumentException("The snapshot's boolean flags are missing", nameof(snapshot));
+
+		if (snapshot.Counters == null)
+			throw new ArgumentException("The snapshot's counters are missing", nameof(snapshot));
+
+		if (snapshot.Combats == null)
+			throw new ArgumentException("The snapshot's history of fights is missing", nameof(snapshot));
+
+		for (int i = 0; i < snapshot.Combats.Count; i++)
+		{
+			if (snapshot.Combats[i] == null)
+				throw new ArgumentException($"Fight {i + 1} of the snapshot's history is missing", nameof(snapshot));
+		}
 
 		foreach (string name in snapshot.Flags.Keys)
 			Restorable(name, FlagType.Bool);
@@ -206,8 +224,7 @@ public sealed class DecisionState : IFlagStore
 	/// flag the snapshot does not mention goes back to its starting value.
 	/// </summary>
 	/// <exception cref="ArgumentException">
-	/// The snapshot names a flag the catalogue does not declare, declares as persistent or
-	/// declares with the other type, or holds a negative counter. Nothing changes then.
+	/// <see cref="CheckSnapshot"/> refuses the snapshot. Nothing changes then.
 	/// </exception>
 	public void Restore(SlotSnapshot snapshot)
 	{

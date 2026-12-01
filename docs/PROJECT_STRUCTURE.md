@@ -27,7 +27,8 @@ godot-rpg-project/
 │   │   ├── DecisionRegistry.cs (+.uid) # global singleton: loads the decision registry, starts each cycle
 │   │   ├── GameState.cs (+.uid)        # global singleton: current world and cycle
 │   │   ├── Inventory.cs (+.uid)        # global singleton: loads the catalogue, holds the inventory per world
-│   │   └── Party.cs (+.uid)            # global singleton: loads the roster, holds the party's state
+│   │   ├── Party.cs (+.uid)            # global singleton: loads the roster, holds the party's state
+│   │   └── Pause.cs (+.uid)            # global singleton, the first: the only code that pauses the tree
 │   │
 │   ├── Characters/                    # the characters, as resources
 │   │   ├── CharacterData.cs (+.uid)       # [GlobalClass] Resource: id, name key, age, and a growth and skills per world
@@ -57,6 +58,7 @@ godot-rpg-project/
 │   │   ├── CombatantNames.cs (+.uid)   # engine-free: the name each combatant is shown by, with a letter for repeats
 │   │   ├── CombatantSetup.cs (+.uid)   # engine-free: what a combatant brings into a fight
 │   │   ├── DamagePipeline.cs (+.uid)   # engine-free: accuracy, evasion, critical, armor, defence
+│   │   ├── DefeatRules.cs (+.uid)      # engine-free: what a defeat does in each world, and what of the party goes back
 │   │   ├── EffectAmounts.cs (+.uid)    # engine-free: a skill's or an item's damage, heal and life steal
 │   │   ├── ICombatRandom.cs (+.uid)    # engine-free: every roll a fight makes
 │   │   ├── OrderEntry.cs (+.uid)       # engine-free: the menu's way through a round, its lists and targets
@@ -67,6 +69,8 @@ godot-rpg-project/
 │   │
 │   ├── Debug/                         # debug builds only (#75)
 │   │   ├── Presets/
+│   │   │   ├── fight_patrol.json          # the party of three against the patrol, won with a member knocked out
+│   │   │   ├── lose_to_the_wall.json      # the hero alone and hurt against the wall, lost in any world
 │   │   │   ├── no_fantasy.json            # starts with the Fantasy world closed tonight
 │   │   │   └── with_friend.json           # starts in the Fantasy world with the friend recruited
 │   │   │
@@ -201,6 +205,7 @@ godot-rpg-project/
 │   │   ├── Fonts/                         # .gitkeep only so far
 │   │   ├── Scripts/
 │   │   │   ├── DataFileException.cs (+.uid) # a malformed data file: which, where and what
+│   │   │   ├── PauseReasons.cs (+.uid)      # engine-free: every reason the tree is paused for
 │   │   │   └── StrictJson.cs (+.uid)        # strict JSON reading shared by the data files
 │   │   │
 │   │   └── Theme/                         # .gitkeep only so far
@@ -300,8 +305,9 @@ godot-rpg-project/
 │       ├── CycleProgressionTests.cs
 │       ├── DamagePipelineTests.cs
 │       ├── DebugArgumentsTests.cs
-│       ├── DebugPresetTests.cs     # includes the test that checks every preset
+│       ├── DebugPresetTests.cs     # includes the test that applies every preset
 │       ├── DecisionStateTests.cs
+│       ├── DefeatRulesTests.cs
 │       ├── DemoConversationsTests.cs # plays M6's demo against the real registry
 │       ├── DemoRecruitmentTests.cs # plays M7's demo against the game's roster and a real party
 │       ├── DerivedStatsTableTests.cs
@@ -347,6 +353,8 @@ godot-rpg-project/
 │       ├── PartyStateTests.cs
 │       ├── PartyStoreContractTests.cs # the party and its stand-in behave alike
 │       ├── PartyUsesTests.cs
+│       ├── PauseOwnerTests.cs      # no script but the Pause autoload writes the pause, and it is the first autoload
+│       ├── PauseReasonsTests.cs
 │       ├── PoText.cs               # writes small .po tables for tests
 │       ├── ProjectFiles.cs         # finds Game/ and its data files from inside a test run
 │       ├── ScriptedCombatRandom.cs # the dice of the combat tests: rolls written by hand

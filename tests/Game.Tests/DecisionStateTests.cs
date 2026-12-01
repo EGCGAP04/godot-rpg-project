@@ -462,7 +462,11 @@ public class DecisionStateTests
 		{ Snapshot(counters: new() { ["test.runs"] = 1 }), "'test.runs' is persistent" },
 		{ Snapshot(flags: new() { ["test.visits"] = true }), "'test.visits' is a counter, not a boolean flag" },
 		{ Snapshot(counters: new() { ["test.promised"] = 1 }), "'test.promised' is a boolean flag, not a counter" },
-		{ Snapshot(counters: new() { ["test.visits"] = -1 }), "'test.visits' is -1 in the snapshot, but a counter is never below 0" }
+		{ Snapshot(counters: new() { ["test.visits"] = -1 }), "'test.visits' is -1 in the snapshot, but a counter is never below 0" },
+		{ new SlotSnapshot(null, new Dictionary<string, int>(), Array.Empty<CombatRecord>()), "The snapshot's boolean flags are missing" },
+		{ new SlotSnapshot(new Dictionary<string, bool>(), null, Array.Empty<CombatRecord>()), "The snapshot's counters are missing" },
+		{ new SlotSnapshot(new Dictionary<string, bool>(), new Dictionary<string, int>(), null), "The snapshot's history of fights is missing" },
+		{ Snapshot(combats: new[] { new CombatRecord(World.Fantasy, 1, "test_group", new[] { "weak" }, FightOutcome.Won), null }), "Fight 2 of the snapshot's history is missing" }
 	};
 
 	[Theory]
@@ -510,6 +514,6 @@ public class DecisionStateTests
 		Assert.Empty(changed);
 	}
 
-	private static SlotSnapshot Snapshot(Dictionary<string, bool> flags = null, Dictionary<string, int> counters = null) =>
-		new(flags ?? new Dictionary<string, bool>(), counters ?? new Dictionary<string, int>(), Array.Empty<CombatRecord>());
+	private static SlotSnapshot Snapshot(Dictionary<string, bool> flags = null, Dictionary<string, int> counters = null, CombatRecord[] combats = null) =>
+		new(flags ?? new Dictionary<string, bool>(), counters ?? new Dictionary<string, int>(), combats ?? Array.Empty<CombatRecord>());
 }

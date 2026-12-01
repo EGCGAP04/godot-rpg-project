@@ -21,7 +21,9 @@ namespace GodotRPGProject.Tests;
 /// <para>
 /// <c>Main</c> and the debug overlay are not tested, since they need the engine; they only
 /// read answers given here, <see cref="CombatAftermath.DefeatsTheEnemy"/>,
-/// <see cref="CombatAftermath.SendsThePlayerBack"/> and <see cref="DecisionState.FightCounters"/>.
+/// <see cref="CombatAftermath.IsTotalDefeat"/> and <see cref="DecisionState.FightCounters"/>.
+/// What a defeat does in each world is <see cref="DefeatRules"/>', and
+/// <c>DefeatRulesTests</c> puts every world through it.
 /// </para>
 /// </remarks>
 public class FightOutcomesTests
@@ -138,7 +140,7 @@ public class FightOutcomesTests
 	[Fact]
 	public void EveryEnding_SaysWhatBecomesOfTheEnemyAndThePlayer()
 	{
-		Dictionary<CombatResult, (bool, bool)> map = OneOfEach().ToDictionary(fight => fight.Key, fight => (fight.Value.DefeatsTheEnemy, fight.Value.SendsThePlayerBack));
+		Dictionary<CombatResult, (bool, bool)> map = OneOfEach().ToDictionary(fight => fight.Key, fight => (fight.Value.DefeatsTheEnemy, fight.Value.IsTotalDefeat));
 
 		Assert.Equal(
 			new Dictionary<CombatResult, (bool, bool)>

@@ -69,7 +69,9 @@ public sealed class CombatLineup
 	/// <summary>Lines up the party and the inventory as they are now, in a world, against a group.</summary>
 	/// <remarks>
 	/// A member with no health left comes in already down. The runner refuses a fight
-	/// where nobody in the party is standing; this does not check it twice.
+	/// where nobody in the party is standing, and <c>Main</c> asks
+	/// <see cref="AnyoneStanding"/> before the screen is built; this does not check it a
+	/// third time.
 	/// </remarks>
 	public static CombatLineup For(PartyState party, InventoryState inventory, World world, EncounterValues encounter)
 	{
@@ -102,6 +104,24 @@ public sealed class CombatLineup
 			.ToArray();
 
 		return new CombatLineup(world, encounter, Array.AsReadOnly(memberIds), Array.AsReadOnly(members), Array.AsReadOnly(enemies), Array.AsReadOnly(items));
+	}
+
+	/// <summary>
+	/// Whether anyone in the party has health left in a world, which a fight needs. Asked
+	/// before the combat screen is built (#107): a fight with nobody standing threw inside
+	/// the screen, behind a paused tree, and left the game on a black screen. Only a debug
+	/// preset or the debug overlay can leave the whole party at 0, since whoever goes down
+	/// leaves a fight with 1.
+	/// </summary>
+	/// <exception cref="ArgumentOutOfRangeException">The world is not one of the three.</exception>
+	public static bool AnyoneStanding(PartyState party, World world)
+	{
+		ArgumentNullException.ThrowIfNull(party);
+
+		if (!Enum.IsDefined(world))
+			throw new ArgumentOutOfRangeException(nameof(world), world, "There is no such world.");
+
+		return party.Members.Any(id => party.ProgressOf(id, world).HealthPoints > 0);
 	}
 
 	/// <summary>The id of the character in a position of the party.</summary>

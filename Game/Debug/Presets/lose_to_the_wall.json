@@ -1,0 +1,13 @@
+{
+	"format": 1,
+	"description": "The hero alone, hurt and with no potions, against the wall, with a seed that loses: a defeat to try in each world. In the Fantasy world unless --world says another.",
+	"world": "fantasy",
+	"fight": "demo_wall",
+	"seed": 1,
+	"party": {
+		"demo_hero": { "hp": 3, "mp": 0 }
+	},
+	"items": {
+		"demo_potion": 0
+	}
+}

@@ -37,7 +37,7 @@ public sealed record MemberAftermath(string Id, int HealthPoints, int ManaPoints
 /// <para>
 /// What each ending means outside the fight is answered here, engine-free, so a test can
 /// put every <see cref="CombatResult"/> through it: <see cref="Outcome"/> for the history,
-/// and <see cref="DefeatsTheEnemy"/> and <see cref="SendsThePlayerBack"/> for the map.
+/// and <see cref="DefeatsTheEnemy"/> and <see cref="IsTotalDefeat"/> for the map.
 /// </para>
 /// <para>
 /// The party is written in one place, <see cref="ApplyTo(PartyState)"/>, once the fight is
@@ -86,8 +86,11 @@ public sealed class CombatAftermath
 		_ => throw Unknown()
 	};
 
-	/// <summary>Whether the player goes back to the world's spawn: after a loss. After a flight they stay where they are.</summary>
-	public bool SendsThePlayerBack => Result switch
+	/// <summary>
+	/// Whether the whole party went down: after a loss, which reloads the world from its
+	/// start (#107, <see cref="DefeatRules"/>). After a flight the player stays where they are.
+	/// </summary>
+	public bool IsTotalDefeat => Result switch
 	{
 		CombatResult.Lost => true,
 		CombatResult.Won or CombatResult.Fled => false,
@@ -161,10 +164,10 @@ public sealed class CombatAftermath
 	/// experience for those standing, and says what the award did.
 	/// </summary>
 	/// <remarks>
-	/// The health and mana go first because a level reached does not heal. The party is
-	/// not supposed to change while a fight is on, but the debug overlay can open over one
-	/// and dismiss a member: such a member still has their health written, and is left out
-	/// of the award instead of making it fail.
+	/// The health and mana go first because a level reached does not heal. The party should
+	/// not change while a fight is on (and since #107 the debug overlay locks it during one),
+	/// but defensively a member no longer in the party still has their health written, and is
+	/// left out of the award instead of making it fail.
 	/// </remarks>
 	public ExperienceAward ApplyTo(PartyState party)
 	{
@@ -181,8 +184,8 @@ public sealed class CombatAftermath
 
 	/// <summary>Takes the items the fight spent out of its world's inventory.</summary>
 	/// <remarks>
-	/// The inventory is not supposed to change while a fight is on, but the debug overlay can
-	/// open over one and take items out: an item with fewer left than were spent goes to 0
+	/// The inventory should not change while a fight is on (and since #107 the debug overlay
+	/// locks it during one), but defensively an item with fewer left than were spent goes to 0
 	/// instead of making it fail.
 	/// </remarks>
 	public void ApplyTo(InventoryState inventory)

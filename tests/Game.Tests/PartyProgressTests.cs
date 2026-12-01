@@ -167,6 +167,74 @@ public class PartyProgressTests
 	}
 
 	[Fact]
+	public void HealEveryone_HealsTheWholeRoster_InThatWorldOnly()
+	{
+		// Bea is not in the party: whoever left hurt comes back healed too.
+		PartyState party = TestRoster.Party("abe", "bea");
+		party.Recruit("abe");
+		party.SetHealthPoints(Hero, World.Fantasy, 3);
+		party.SetManaPoints("abe", World.Fantasy, 0);
+		party.SetHealthPoints("bea", World.Fantasy, 1);
+		party.SetManaPoints("bea", World.Fantasy, 2);
+		party.SetHealthPoints(Hero, World.Nightmare, 5);
+
+		party.HealEveryone(World.Fantasy);
+
+		foreach (string id in new[] { Hero, "abe", "bea" })
+			Assert.Equal(Progress(1, 0, 20, 10), party.ProgressOf(id, World.Fantasy));
+
+		Assert.Equal(Progress(1, 0, 5, 6), party.ProgressOf(Hero, World.Nightmare));
+	}
+
+	[Fact]
+	public void HealEveryone_FillsWhatTheLevelReachedGives()
+	{
+		// A level reached does not heal: 20 of the 25 level 2 gives, until the heal.
+		PartyState party = TestRoster.Party();
+		party.Award(World.Fantasy, 10);
+		Assert.Equal(Progress(2, 0, 20, 10), party.ProgressOf(Hero, World.Fantasy));
+
+		party.HealEveryone(World.Fantasy);
+
+		Assert.Equal(Progress(2, 0, 25, 12), party.ProgressOf(Hero, World.Fantasy));
+	}
+
+	[Fact]
+	public void HealEveryone_RaisesOneChangePerCharacterChanged_OnceEveryoneIsHealed()
+	{
+		PartyState party = TestRoster.Party("abe", "bea", "cy");
+		party.SetHealthPoints(Hero, World.Nightmare, 3);
+		party.SetManaPoints("bea", World.Nightmare, 0);
+		party.SetHealthPoints("cy", World.Fantasy, 1);
+		var seen = new List<(string, World, bool)>();
+		party.ProgressChanged += (id, world) => seen.Add((id, world, new[] { Hero, "abe", "bea", "cy" }.All(other => party.ProgressOf(other, World.Nightmare) == Progress(1, 0, 30, 6))));
+
+		party.HealEveryone(World.Nightmare);
+
+		Assert.Equal(new[] { (Hero, World.Nightmare, true), ("bea", World.Nightmare, true) }, seen);
+	}
+
+	[Fact]
+	public void HealEveryone_WithEveryoneFull_RaisesNothing()
+	{
+		PartyState party = TestRoster.Party("abe");
+		List<(string, World)> changes = Changes(party);
+
+		party.HealEveryone(World.Fantasy);
+		party.HealEveryone(World.Real);
+
+		Assert.Empty(changes);
+	}
+
+	[Fact]
+	public void HealEveryone_InAWorldThatDoesNotExist_IsRefused()
+	{
+		PartyState party = TestRoster.Party();
+
+		Assert.Throws<ArgumentOutOfRangeException>(() => party.HealEveryone((World)99));
+	}
+
+	[Fact]
 	public void ProgressChanged_IsRaisedOnARealChangeOnly()
 	{
 		PartyState party = TestRoster.Party("abe");

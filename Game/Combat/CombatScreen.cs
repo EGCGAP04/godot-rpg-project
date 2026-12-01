@@ -64,7 +64,7 @@ public partial class CombatScreen : CanvasLayer
 
 	public const string TuningPath = "res://Combat/combat_tuning.tres";
 
-	/// <summary>The group fought when the scene runs on its own, and only then.</summary>
+	/// <summary>The group fought when the scene runs on its own, and only then, unless <c>--fight</c> names another (#107).</summary>
 	public const string StandaloneEncounterPath = "res://Enemy/Encounters/demo_patrol.tres";
 
 	private const int LogLines = 4;
@@ -96,6 +96,14 @@ public partial class CombatScreen : CanvasLayer
 
 	/// <summary>What the fight left, once it is over. Null until then.</summary>
 	public CombatAftermath Aftermath { get; private set; }
+
+	/// <summary>
+	/// Whether the screen got through <c>_Ready</c>: set as its last step. An exception thrown
+	/// there is logged by Godot and does not reach whoever added the screen, so <c>Main</c>
+	/// reads this before pausing the world (#107), and frees a screen that never started
+	/// instead of leaving the game paused behind a black screen.
+	/// </summary>
+	public bool Started { get; private set; }
 
 	private Phase _phase = Phase.Transition;
 	private PartyState _party;
@@ -141,7 +149,7 @@ public partial class CombatScreen : CanvasLayer
 			if (GetTree().CurrentScene != this)
 				throw new InvalidOperationException("The combat screen was added without an Encounter.");
 
-			Encounter = GD.Load<EncounterData>(StandaloneEncounterPath);
+			Encounter = DebugTools.Instance?.StartingFight ?? GD.Load<EncounterData>(StandaloneEncounterPath);
 		}
 
 		_enemies = GetNode<HBoxContainer>("Enemies");
@@ -162,7 +170,9 @@ public partial class CombatScreen : CanvasLayer
 		World world = GameState.Instance.CurrentWorld;
 		_lineup = CombatLineup.For(_party, Inventory.Instance.State, world, Encounter.ToValues());
 
-		var random = new SeededCombatRandom();
+		// The debug tooling can fix the seed of every fight (#107), so one repeats from the seed it printed.
+		int? fixedSeed = DebugTools.Instance?.FixedSeed;
+		SeededCombatRandom random = fixedSeed is int seed ? new SeededCombatRandom(seed) : new SeededCombatRandom();
 		_runner = CombatRunner.Start(
 			_lineup.Party,
 			_lineup.Enemies,
@@ -191,18 +201,29 @@ public partial class CombatScreen : CanvasLayer
 		if (DebugTools.Instance != null)
 			DebugTools.Instance.OverlayClosed += OnOverlayClosed;
 
-		GD.Print($"Combat started, seed {random.Seed}. {string.Join(", ", _lineup.MemberIds)} in the {world} world vs {_lineup.Encounter.Id} ({string.Join(", ", _lineup.Encounter.Enemies.Select(enemy => enemy.Id))})");
+		GD.Print($"Combat started, seed {random.Seed}{(fixedSeed != null ? " (fixed)" : "")}. {string.Join(", ", _lineup.MemberIds)} in the {world} world vs {_lineup.Encounter.Id} ({string.Join(", ", _lineup.Encounter.Enemies.Select(enemy => enemy.Id))})");
 
 		// The screen starts black, so the map is never cut away; the first round is
 		// ordered once the fade in has finished.
 		_phase = Phase.Transition;
 		_fade.FadeTo(ScreenFade.Clear, BeginOrders);
+		Started = true;
+
+		// The fight holds its own copy of the party and the items from here on, so the debug
+		// overlay stops changing them until the screen goes (#107).
+		DebugTools.Instance?.SetFightInProgress(true);
 	}
 
 	public override void _ExitTree()
 	{
-		if (DebugTools.Instance != null)
-			DebugTools.Instance.OverlayClosed -= OnOverlayClosed;
+		if (DebugTools.Instance == null)
+			return;
+
+		DebugTools.Instance.OverlayClosed -= OnOverlayClosed;
+
+		// Main wrote back what the fight left before freeing the screen.
+		if (Started)
+			DebugTools.Instance.SetFightInProgress(false);
 	}
 
 	public override void _Notification(int what)
