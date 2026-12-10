@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Xunit;
 
 namespace GodotRPGProject.Tests;
@@ -15,255 +12,32 @@ namespace GodotRPGProject.Tests;
 /// <remarks>
 /// <para>
 /// <c>ItemData</c>, <c>ItemCatalogue</c>, <c>ItemStack</c> and <c>StartingInventory</c> are
-/// Godot types and cannot be loaded here, so each file is rebuilt as the plain values it
-/// stands for, through the same checks the game applies, as <see cref="SkillDataTests"/>
-/// does for the skills. An item's effects are the skills' sub-resource, read by
-/// <see cref="SkillDataTests.ReadEffects"/>.
+/// Godot types and cannot be loaded here, so <see cref="ItemReader"/> rebuilds each file as
+/// the plain values it stands for, through the same checks the game applies, as
+/// <see cref="SkillReader"/> does for the skills.
 /// </para>
 /// <para>
 /// A reference to an item's file carries a uid exactly when that file has one, and then
-/// that same uid, as a reference to a skill's file does (<see cref="SkillDataTests.ReadSkillReference"/>).
+/// that same uid, as a reference to a skill's file does.
 /// </para>
 /// </remarks>
 public class ItemDataTests
 {
 	private const string Folder = "Items/";
 
-	private static readonly string[] ExpectedItemProperties = { "Id", "NameKey", "Target", "Effects" };
-
-	private static readonly string[] ExpectedCatalogueProperties = { "Items" };
-
-	private static readonly string[] ExpectedStackProperties = { "Item", "Count" };
-
-	private static readonly string[] ExpectedStartingProperties = { "RealItems", "FantasyItems", "NightmareItems" };
-
 	/// <summary>The placeholders there are today, which the search has to find, or it is broken.</summary>
 	private static readonly string[] KnownItems = { "demo_potion" };
 
-	private static bool IsValue(KeyValuePair<string, string> pair) =>
-		pair.Key != "script" && !pair.Key.StartsWith("metadata/", StringComparison.Ordinal);
-
-	private static string Text(CharacterDataTests.Section section, string name) =>
-		Regex.Match(section.Values.GetValueOrDefault(name, ""), "^\"(.*)\"$").Groups[1].Value;
-
-	private static string ScriptId(List<CharacterDataTests.Section> sections, string path) =>
-		sections
-			.Where(section => section.Kind == "ext_resource" && section.Attributes.GetValueOrDefault("path") == path)
-			.Select(section => section.Attributes.GetValueOrDefault("id"))
-			.FirstOrDefault();
-
-	/// <summary>
-	/// The entries of a list such as <c>Array[ExtResource("2_item")]([…])</c> whose type is
-	/// the script at <paramref name="scriptPath"/>, or null after saying why it is not one.
-	/// </summary>
-	private static string[] ListEntries(List<CharacterDataTests.Section> sections, string written, string scriptPath, string what, List<string> problems)
-	{
-		string script = ScriptId(sections, scriptPath);
-		Match list = Regex.Match(written, @"^Array\[ExtResource\(""([^""]+)""\)\]\(\[(.*)\]\)$");
-
-		if (!list.Success || script == null || list.Groups[1].Value != script)
-		{
-			problems.Add($"{what} is '{written}', not a list of {Path.GetFileNameWithoutExtension(scriptPath)}.");
-			return null;
-		}
-
-		return list.Groups[2].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-	}
-
-	/// <summary>The item a file stands for, or the reasons it is not one.</summary>
-	public static (ItemValues Item, List<string> Problems) Read(string text)
-	{
-		var problems = new List<string>();
-		List<CharacterDataTests.Section> sections = CharacterDataTests.Sections(text);
-		CharacterDataTests.Section resource = sections.SingleOrDefault(section => section.Kind == "resource");
-
-		if (resource == null)
-			return (null, new List<string> { "no [resource] section." });
-
-		int target = 0;
-
-		foreach ((string name, string written) in resource.Values.Where(IsValue))
-		{
-			if (!ExpectedItemProperties.Contains(name))
-				problems.Add($"it writes '{name}', which ItemData does not have.");
-			else if (name == "Target" && !int.TryParse(written, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out target))
-				problems.Add($"Target is '{written}', not a whole number.");
-		}
-
-		List<EffectValues> effects = SkillDataTests.ReadEffects(sections, resource.Values.GetValueOrDefault("Effects"), problems);
-
-		if (problems.Count > 0)
-			return (null, problems);
-
-		try
-		{
-			return (new ItemValues(Text(resource, "Id"), Text(resource, "NameKey"), (SkillTarget)target, effects), problems);
-		}
-		catch (ArgumentException exception)
-		{
-			problems.Add(exception.Message);
-			return (null, problems);
-		}
-	}
-
-	/// <summary>
-	/// The item a reference such as <c>ExtResource("3_potion")</c> names, read from its file
-	/// among <paramref name="itemFiles"/>. Each reason it is not one goes into
-	/// <paramref name="problems"/>, starting with <paramref name="what"/>.
-	/// </summary>
-	public static ItemValues ReadItemReference(List<CharacterDataTests.Section> sections, string reference, IReadOnlyDictionary<string, string> itemFiles, string what, List<string> problems)
-	{
-		Match match = Regex.Match(reference ?? "", @"^ExtResource\(""([^""]+)""\)$");
-		CharacterDataTests.Section target = match.Success
-			? sections.FirstOrDefault(section => section.Kind == "ext_resource" && section.Attributes.GetValueOrDefault("id") == match.Groups[1].Value)
-			: null;
-
-		string path = target?.Attributes.GetValueOrDefault("path") ?? "";
-		string file = path.StartsWith("res://", StringComparison.Ordinal) ? path["res://".Length..] : "";
-
-		if (target == null || !itemFiles.TryGetValue(file, out string text))
-		{
-			problems.Add($"{what}, '{reference}', is not an item file of the game.");
-			return null;
-		}
-
-		string own = CharacterDataTests.Sections(text).FirstOrDefault(section => section.Kind == "gd_resource")?.Attributes.GetValueOrDefault("uid");
-		string given = target.Attributes.GetValueOrDefault("uid");
-
-		if (given != own)
-		{
-			problems.Add(own == null
-				? $"{what} names {file} as {given}, and that file has no uid yet."
-				: $"{what} names {file} {(given == null ? "with no uid" : $"as {given}")}, and that file's uid is {own}.");
-			return null;
-		}
-
-		(ItemValues item, List<string> found) = Read(text);
-
-		if (item == null)
-			problems.Add($"{what}, {file}, is not an item: {string.Join(" ", found)}");
-
-		return item;
-	}
-
-	/// <summary>The catalogue a file stands for, or the reasons it is not one.</summary>
-	public static (ItemCatalogueValues Catalogue, List<string> Problems) ReadCatalogue(string text, IReadOnlyDictionary<string, string> itemFiles)
-	{
-		var problems = new List<string>();
-		List<CharacterDataTests.Section> sections = CharacterDataTests.Sections(text);
-		CharacterDataTests.Section resource = sections.SingleOrDefault(section => section.Kind == "resource");
-
-		if (resource == null)
-			return (null, new List<string> { "no [resource] section." });
-
-		foreach (string name in resource.Values.Where(IsValue).Select(pair => pair.Key).Where(name => !ExpectedCatalogueProperties.Contains(name)))
-			problems.Add($"it writes '{name}', which ItemCatalogue does not have.");
-
-		var items = new List<ItemValues>();
-		string written = resource.Values.GetValueOrDefault("Items");
-		string[] entries = written == null ? Array.Empty<string>() : ListEntries(sections, written, "res://Items/ItemData.cs", "Items", problems);
-
-		for (int i = 0; i < (entries?.Length ?? 0); i++)
-		{
-			ItemValues item = ReadItemReference(sections, entries[i], itemFiles, $"Items' entry {i + 1}", problems);
-
-			if (item != null)
-				items.Add(item);
-		}
-
-		if (problems.Count > 0)
-			return (null, problems);
-
-		try
-		{
-			return (new ItemCatalogueValues(items), problems);
-		}
-		catch (ArgumentException exception)
-		{
-			problems.Add(exception.Message);
-			return (null, problems);
-		}
-	}
-
-	/// <summary>The starting inventory a file stands for, as a snapshot, or the reasons it is not one.</summary>
-	public static (InventorySnapshot Starting, List<string> Problems) ReadStarting(string text, IReadOnlyDictionary<string, string> itemFiles)
-	{
-		var problems = new List<string>();
-		List<CharacterDataTests.Section> sections = CharacterDataTests.Sections(text);
-		CharacterDataTests.Section resource = sections.SingleOrDefault(section => section.Kind == "resource");
-
-		if (resource == null)
-			return (null, new List<string> { "no [resource] section." });
-
-		foreach (string name in resource.Values.Where(IsValue).Select(pair => pair.Key).Where(name => !ExpectedStartingProperties.Contains(name)))
-			problems.Add($"it writes '{name}', which StartingInventory does not have.");
-
-		string stackScript = ScriptId(sections, "res://Items/ItemStack.cs");
-		var worlds = new List<WorldInventory>();
-
-		foreach (World world in Enum.GetValues<World>())
-		{
-			string property = $"{world}Items";
-			string written = resource.Values.GetValueOrDefault(property);
-			string[] entries = written == null ? Array.Empty<string>() : ListEntries(sections, written, "res://Items/ItemStack.cs", property, problems);
-			var counts = new List<ItemCount>();
-
-			for (int i = 0; i < (entries?.Length ?? 0); i++)
-			{
-				string what = $"{property}' entry {i + 1}";
-				Match reference = Regex.Match(entries[i], @"^SubResource\(""([^""]+)""\)$");
-				CharacterDataTests.Section stack = reference.Success
-					? sections.FirstOrDefault(section => section.Kind == "sub_resource" && section.Attributes.GetValueOrDefault("id") == reference.Groups[1].Value)
-					: null;
-
-				if (stack == null || stack.Values.GetValueOrDefault("script") != $"ExtResource(\"{stackScript}\")")
-				{
-					problems.Add($"{what}, '{entries[i]}', is not an ItemStack of the file.");
-					continue;
-				}
-
-				int before = problems.Count;
-				int count = 0;
-
-				foreach ((string name, string value) in stack.Values.Where(IsValue))
-				{
-					if (!ExpectedStackProperties.Contains(name))
-						problems.Add($"{what} writes '{name}', which ItemStack does not have.");
-					else if (name == "Count" && !int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out count))
-						problems.Add($"{what}'s Count is '{value}', not a whole number.");
-				}
-
-				ItemValues item = ReadItemReference(sections, stack.Values.GetValueOrDefault("Item"), itemFiles, $"{what}'s item", problems);
-
-				if (problems.Count == before)
-					counts.Add(new ItemCount(item.Id, count));
-			}
-
-			worlds.Add(new WorldInventory(world, counts));
-		}
-
-		return problems.Count > 0 ? (null, problems) : (new InventorySnapshot(worlds), problems);
-	}
-
-	/// <summary>Every item file of the game, by its path under <c>Game/</c>.</summary>
-	public static Dictionary<string, string> ItemFiles() =>
-		Directory.EnumerateFiles(ProjectFiles.GameDirectory, "*.tres", SearchOption.AllDirectories)
-			.Where(path => !Path.GetRelativePath(ProjectFiles.GameDirectory, path).StartsWith(".godot"))
-			.OrderBy(path => path, StringComparer.Ordinal)
-			.Select(path => (File: Path.GetRelativePath(ProjectFiles.GameDirectory, path).Replace('\\', '/'), Text: File.ReadAllText(path)))
-			.Where(file => file.Text.Contains("script_class=\"ItemData\""))
-			.ToDictionary(file => file.File, file => file.Text);
-
 	internal static ItemCatalogueValues GameCatalogue()
 	{
-		(ItemCatalogueValues catalogue, List<string> problems) = ReadCatalogue(ProjectFiles.ReadText("Items", "items.tres"), ItemFiles());
+		(ItemCatalogueValues catalogue, List<string> problems) = ItemReader.ReadCatalogue(ProjectFiles.ReadText("Items", "items.tres"), ItemReader.Files());
 		Assert.True(catalogue != null, string.Join(" ", problems));
 		return catalogue;
 	}
 
 	internal static InventorySnapshot GameStarting()
 	{
-		(InventorySnapshot starting, List<string> problems) = ReadStarting(ProjectFiles.ReadText("Items", "starting_inventory.tres"), ItemFiles());
+		(InventorySnapshot starting, List<string> problems) = ItemReader.ReadStarting(ProjectFiles.ReadText("Items", "starting_inventory.tres"), ItemReader.Files());
 		Assert.True(starting != null, string.Join(" ", problems));
 		return starting;
 	}
@@ -274,11 +48,11 @@ public class ItemDataTests
 	public void TheResources_ExportTheValuesThisTestKnows()
 	{
 		// When this fails, a property was added to or removed from one of the resources:
-		// update the lists above and the resource's ToValues together.
-		Assert.Equal(ExpectedItemProperties, EnemyDataTests.ExportedProperties(ProjectFiles.ReadText("Items", "ItemData.cs")));
-		Assert.Equal(ExpectedCatalogueProperties, EnemyDataTests.ExportedProperties(ProjectFiles.ReadText("Items", "ItemCatalogue.cs")));
-		Assert.Equal(ExpectedStackProperties, EnemyDataTests.ExportedProperties(ProjectFiles.ReadText("Items", "ItemStack.cs")));
-		Assert.Equal(ExpectedStartingProperties, EnemyDataTests.ExportedProperties(ProjectFiles.ReadText("Items", "StartingInventory.cs")));
+		// update the reader's lists and the resource's ToValues together.
+		Assert.Equal(ItemReader.Properties, EnemyDataTests.ExportedProperties(ProjectFiles.ReadText("Items", "ItemData.cs")));
+		Assert.Equal(ItemReader.CatalogueProperties, EnemyDataTests.ExportedProperties(ProjectFiles.ReadText("Items", "ItemCatalogue.cs")));
+		Assert.Equal(ItemReader.StackProperties, EnemyDataTests.ExportedProperties(ProjectFiles.ReadText("Items", "ItemStack.cs")));
+		Assert.Equal(ItemReader.StartingProperties, EnemyDataTests.ExportedProperties(ProjectFiles.ReadText("Items", "StartingInventory.cs")));
 	}
 
 	[Fact]
@@ -287,9 +61,9 @@ public class ItemDataTests
 		var problems = new List<string>();
 		var ids = new Dictionary<string, string>();
 
-		foreach ((string file, string text) in ItemFiles())
+		foreach ((string file, string text) in ItemReader.Files())
 		{
-			(ItemValues item, List<string> found) = Read(text);
+			(ItemValues item, List<string> found) = ItemReader.Read(text);
 			problems.AddRange(found.Select(problem => $"{file}: {problem}"));
 
 			if (item == null)
@@ -344,7 +118,7 @@ public class ItemDataTests
 	{
 		// ReadCatalogue already refuses an entry that is not an item file, and an id twice.
 		Assert.Equal(
-			ItemFiles().Keys.Select(file => Read(ItemFiles()[file]).Item.Id).OrderBy(id => id, StringComparer.Ordinal),
+			ItemReader.Files().Keys.Select(file => ItemReader.Read(ItemReader.Files()[file]).Item.Id).OrderBy(id => id, StringComparer.Ordinal),
 			GameCatalogue().Items.Select(item => item.Id).OrderBy(id => id, StringComparer.Ordinal));
 	}
 
@@ -372,12 +146,12 @@ public class ItemDataTests
 	public void TheCatalogueAndTheStartingInventory_PointAtEachItemByTheUidItsFileHas()
 	{
 		// A reference carries the uid its file has. A file written by hand has none until the
-		// editor saves it, so neither has a reference to it until then. ReadItemReference
+		// editor saves it, so neither has a reference to it until then. The reader
 		// checks it, and the other tests here fail when it refuses one.
-		Dictionary<string, string> files = ItemFiles();
+		Dictionary<string, string> files = ItemReader.Files();
 
-		Assert.Empty(ReadCatalogue(ProjectFiles.ReadText("Items", "items.tres"), files).Problems);
-		Assert.Empty(ReadStarting(ProjectFiles.ReadText("Items", "starting_inventory.tres"), files).Problems);
+		Assert.Empty(ItemReader.ReadCatalogue(ProjectFiles.ReadText("Items", "items.tres"), files).Problems);
+		Assert.Empty(ItemReader.ReadStarting(ProjectFiles.ReadText("Items", "starting_inventory.tres"), files).Problems);
 	}
 
 	// --- Reading a file ---
@@ -394,7 +168,7 @@ public class ItemDataTests
 	[Fact]
 	public void Read_BuildsTheItemAFileStandsFor()
 	{
-		(ItemValues item, List<string> problems) = Read(ItemHeader + Potion + "\n");
+		(ItemValues item, List<string> problems) = ItemReader.Read(ItemHeader + Potion + "\n");
 
 		Assert.Empty(problems);
 		Assert.Equal(new ItemValues("demo_potion", "item.demo_potion", SkillTarget.OneAlly, new[] { new EffectValues(EffectKind.FixedHealth, 15, 0, 0) }), item);
@@ -417,7 +191,7 @@ public class ItemDataTests
 	[MemberData(nameof(FilesThatAreNotAnItem))]
 	public void Read_RefusesAFileThatIsNotAnItem(string what, string resource)
 	{
-		(ItemValues item, List<string> problems) = Read(ItemHeader + resource + "\n");
+		(ItemValues item, List<string> problems) = ItemReader.Read(ItemHeader + resource + "\n");
 
 		Assert.NotNull(what);
 		Assert.Null(item);
@@ -427,7 +201,7 @@ public class ItemDataTests
 	[Fact]
 	public void Read_RefusesAnItemThatGrowsWithTheLevel()
 	{
-		(ItemValues item, List<string> problems) = Read(ItemHeader.Replace("Amount = 15\n", "Amount = 15\nPerLevelPercent = 10\n") + Potion + "\n");
+		(ItemValues item, List<string> problems) = ItemReader.Read(ItemHeader.Replace("Amount = 15\n", "Amount = 15\nPerLevelPercent = 10\n") + Potion + "\n");
 
 		Assert.Null(item);
 		Assert.Contains("does not grow with the level", Assert.Single(problems));
@@ -454,7 +228,7 @@ public class ItemDataTests
 	[Fact]
 	public void ReadStarting_BuildsTheSnapshotAFileStandsFor_WithAnEmptyListForAWorldLeftOut()
 	{
-		(InventorySnapshot starting, List<string> problems) = ReadStarting(Starting(Stack, InFantasy), OneItem);
+		(InventorySnapshot starting, List<string> problems) = ItemReader.ReadStarting(Starting(Stack, InFantasy), OneItem);
 
 		Assert.Empty(problems);
 		Assert.Equal(
@@ -483,7 +257,7 @@ public class ItemDataTests
 	[MemberData(nameof(FilesThatAreNotAStartingInventory))]
 	public void ReadStarting_RefusesAFileThatIsNotAStartingInventory(string what, string stack, string resource)
 	{
-		(InventorySnapshot starting, List<string> problems) = ReadStarting(Starting(stack, resource), OneItem);
+		(InventorySnapshot starting, List<string> problems) = ItemReader.ReadStarting(Starting(stack, resource), OneItem);
 
 		Assert.NotNull(what);
 		Assert.Null(starting);
@@ -495,9 +269,9 @@ public class ItemDataTests
 	{
 		var withUid = new Dictionary<string, string> { ["Items/demo_potion.tres"] = (ItemHeader + Potion + "\n").Replace("format=3]", "format=3 uid=\"uid://potion\"]") };
 
-		Assert.Contains("has no uid yet", Assert.Single(ReadStarting(Starting(Stack, InFantasy).Replace("path=\"res://Items/demo_potion.tres\"", "uid=\"uid://potion\" path=\"res://Items/demo_potion.tres\""), OneItem).Problems));
-		Assert.Contains("with no uid", Assert.Single(ReadStarting(Starting(Stack, InFantasy), withUid).Problems));
-		Assert.Empty(ReadStarting(Starting(Stack, InFantasy).Replace("path=\"res://Items/demo_potion.tres\"", "uid=\"uid://potion\" path=\"res://Items/demo_potion.tres\""), withUid).Problems);
+		Assert.Contains("has no uid yet", Assert.Single(ItemReader.ReadStarting(Starting(Stack, InFantasy).Replace("path=\"res://Items/demo_potion.tres\"", "uid=\"uid://potion\" path=\"res://Items/demo_potion.tres\""), OneItem).Problems));
+		Assert.Contains("with no uid", Assert.Single(ItemReader.ReadStarting(Starting(Stack, InFantasy), withUid).Problems));
+		Assert.Empty(ItemReader.ReadStarting(Starting(Stack, InFantasy).Replace("path=\"res://Items/demo_potion.tres\"", "uid=\"uid://potion\" path=\"res://Items/demo_potion.tres\""), withUid).Problems);
 	}
 
 	[Fact]
@@ -510,10 +284,10 @@ public class ItemDataTests
 			+ "[ext_resource type=\"Resource\" path=\"res://Items/demo_potion.tres\" id=\"3_potion\"]\n\n"
 			+ "[resource]\nscript = ExtResource(\"1_catalogue\")\n";
 
-		Assert.Empty(ReadCatalogue(Header + "Items = Array[ExtResource(\"2_item\")]([ExtResource(\"3_potion\")])\n", OneItem).Problems);
-		Assert.Single(ReadCatalogue(Header + "Items = Array[ExtResource(\"1_catalogue\")]([ExtResource(\"3_potion\")])\n", OneItem).Problems);
-		Assert.Single(ReadCatalogue(Header + "Items = Array[ExtResource(\"2_item\")]([ExtResource(\"1_catalogue\")])\n", OneItem).Problems);
-		Assert.Single(ReadCatalogue(Header + "Itmes = Array[ExtResource(\"2_item\")]([])\n", OneItem).Problems);
-		Assert.Contains("twice", Assert.Single(ReadCatalogue(Header + "Items = Array[ExtResource(\"2_item\")]([ExtResource(\"3_potion\"), ExtResource(\"3_potion\")])\n", OneItem).Problems));
+		Assert.Empty(ItemReader.ReadCatalogue(Header + "Items = Array[ExtResource(\"2_item\")]([ExtResource(\"3_potion\")])\n", OneItem).Problems);
+		Assert.Single(ItemReader.ReadCatalogue(Header + "Items = Array[ExtResource(\"1_catalogue\")]([ExtResource(\"3_potion\")])\n", OneItem).Problems);
+		Assert.Single(ItemReader.ReadCatalogue(Header + "Items = Array[ExtResource(\"2_item\")]([ExtResource(\"1_catalogue\")])\n", OneItem).Problems);
+		Assert.Single(ItemReader.ReadCatalogue(Header + "Itmes = Array[ExtResource(\"2_item\")]([])\n", OneItem).Problems);
+		Assert.Contains("twice", Assert.Single(ItemReader.ReadCatalogue(Header + "Items = Array[ExtResource(\"2_item\")]([ExtResource(\"3_potion\"), ExtResource(\"3_potion\")])\n", OneItem).Problems));
 	}
 }

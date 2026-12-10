@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Xunit;
@@ -13,98 +12,17 @@ namespace GodotRPGProject.Tests;
 /// also checks that every enemy standing on a map carries an encounter.
 /// </summary>
 /// <remarks>
-/// <c>EncounterData</c> is a Godot type and cannot be loaded here, so each file is
-/// rebuilt as the <see cref="EncounterValues"/> it stands for, from the enemies
-/// <see cref="EnemyDataTests"/> reads.
+/// <c>EncounterData</c> is a Godot type and cannot be loaded here, so
+/// <see cref="EncounterReader"/> rebuilds each file as the <see cref="EncounterValues"/> it
+/// stands for, from the enemies <see cref="EnemyReader"/> reads.
 /// </remarks>
 public class EncounterDataTests
 {
-	internal const string Folder = "Enemy/Encounters/";
+	private const string Folder = EncounterReader.Folder;
 
-	/// <summary>The encounter a file stands for, or the reasons it is not one.</summary>
-	/// <param name="enemies">Every enemy file of the game, by its path under <c>Game/</c>.</param>
-	public static (EncounterValues Encounter, List<string> Problems) Read(string text, IReadOnlyDictionary<string, string> enemies)
-	{
-		var problems = new List<string>();
-		List<CharacterDataTests.Section> sections = CharacterDataTests.Sections(text);
-		CharacterDataTests.Section resource = sections.SingleOrDefault(section => section.Kind == "resource");
-
-		if (resource == null)
-			return (null, new List<string> { "no [resource] section." });
-
-		foreach (string name in resource.Values.Keys.Where(key => key != "script" && !key.StartsWith("metadata/", StringComparison.Ordinal)))
-		{
-			if (name is not ("Id" or "Enemies" or "CannotFlee"))
-				problems.Add($"it writes '{name}', which EncounterData does not have.");
-		}
-
-		Dictionary<string, string> paths = sections
-			.Where(section => section.Kind == "ext_resource" && section.Attributes.ContainsKey("id") && section.Attributes.ContainsKey("path"))
-			.ToDictionary(section => section.Attributes["id"], section => section.Attributes["path"]);
-
-		Match list = Regex.Match(resource.Values.GetValueOrDefault("Enemies", ""), @"^Array\[ExtResource\(""[^""]+""\)\]\(\[(.*)\]\)$");
-		var group = new List<EnemyValues>();
-
-		if (!list.Success)
-			problems.Add("it has no list of enemies.");
-
-		foreach (string entry in list.Groups[1].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-		{
-			Match reference = Regex.Match(entry, @"^ExtResource\(""([^""]+)""\)$");
-			string path = reference.Success ? paths.GetValueOrDefault(reference.Groups[1].Value, "") : "";
-			string file = path.StartsWith("res://", StringComparison.Ordinal) ? path["res://".Length..] : "";
-
-			if (!enemies.TryGetValue(file, out string enemyText))
-			{
-				problems.Add($"its entry '{entry}' is not an enemy file of the game.");
-				continue;
-			}
-
-			(EnemyValues enemy, List<string> found) = EnemyDataTests.Read(enemyText);
-
-			if (enemy == null)
-				problems.Add($"its enemy {file} is not one: {string.Join(" ", found)}");
-			else
-				group.Add(enemy);
-		}
-
-		// Godot writes a bool as true or false, and leaves it out at its default, false.
-		bool cannotFlee = false;
-
-		if (resource.Values.TryGetValue("CannotFlee", out string flee))
-		{
-			if (flee is "true" or "false")
-				cannotFlee = flee == "true";
-			else
-				problems.Add($"it writes CannotFlee as {flee}, which is neither true nor false.");
-		}
-
-		if (problems.Count > 0)
-			return (null, problems);
-
-		try
-		{
-			string id = Regex.Match(resource.Values.GetValueOrDefault("Id", ""), "^\"(.*)\"$").Groups[1].Value;
-			return (new EncounterValues(id, group, cannotFlee), problems);
-		}
-		catch (ArgumentException exception)
-		{
-			problems.Add(exception.Message);
-			return (null, problems);
-		}
-	}
-
-	private static Dictionary<string, string> GameFiles(string pattern, Func<string, bool> keep) =>
-		Directory.EnumerateFiles(ProjectFiles.GameDirectory, pattern, SearchOption.AllDirectories)
-			.Where(path => !Path.GetRelativePath(ProjectFiles.GameDirectory, path).StartsWith(".godot"))
-			.OrderBy(path => path, StringComparer.Ordinal)
-			.Select(path => (File: Path.GetRelativePath(ProjectFiles.GameDirectory, path).Replace('\\', '/'), Text: File.ReadAllText(path)))
-			.Where(file => keep(file.Text))
-			.ToDictionary(file => file.File, file => file.Text);
-
-	/// <summary>Every encounter file of the game, by its path under <c>Game/</c>.</summary>
-	public static Dictionary<string, string> EncounterFiles() =>
-		GameFiles("*.tres", text => text.Contains("script_class=\"EncounterData\""));
+	/// <summary>The encounter a file stands for, with the game's skill files, or the reasons it is not one.</summary>
+	private static (EncounterValues Encounter, List<string> Problems) Read(string text, IReadOnlyDictionary<string, string> enemies) =>
+		EncounterReader.Read(text, enemies, SkillReader.Files());
 
 	/// <summary>
 	/// The nodes of a scene that are instances of the enemy scene, each with whether it
@@ -112,7 +30,7 @@ public class EncounterDataTests
 	/// </summary>
 	public static List<(string Node, bool HasEncounter)> EnemiesOnAMap(string scene, IReadOnlyCollection<string> encounters)
 	{
-		List<CharacterDataTests.Section> sections = CharacterDataTests.Sections(scene);
+		List<ResourceSection> sections = ResourceText.Sections(scene);
 
 		Dictionary<string, string> paths = sections
 			.Where(section => section.Kind == "ext_resource" && section.Attributes.ContainsKey("id") && section.Attributes.ContainsKey("path"))
@@ -144,14 +62,14 @@ public class EncounterDataTests
 	[Fact]
 	public void TheResource_ExportsTheValuesThisTestKnows()
 	{
-		Assert.Equal(new[] { "Id", "Enemies", "CannotFlee" }, EnemyDataTests.ExportedProperties(ProjectFiles.ReadText("Enemy", "EncounterData.cs")));
+		Assert.Equal(EncounterReader.Properties, EnemyDataTests.ExportedProperties(ProjectFiles.ReadText("Enemy", "EncounterData.cs")));
 	}
 
 	[Fact]
 	public void EveryEncounter_IsOneTheRulesAccept_NamedAfterItsId()
 	{
-		Dictionary<string, string> files = EncounterFiles();
-		Dictionary<string, string> enemies = EnemyDataTests.EnemyFiles();
+		Dictionary<string, string> files = EncounterReader.Files();
+		Dictionary<string, string> enemies = EnemyReader.Files();
 		var problems = new List<string>();
 
 		foreach ((string file, string text) in files)
@@ -174,8 +92,8 @@ public class EncounterDataTests
 	[Fact]
 	public void TheDemosGroups_HoldTheEnemiesTheyAreMeantToShow()
 	{
-		Dictionary<string, string> files = EncounterFiles();
-		Dictionary<string, string> enemies = EnemyDataTests.EnemyFiles();
+		Dictionary<string, string> files = EncounterReader.Files();
+		Dictionary<string, string> enemies = EnemyReader.Files();
 
 		string[] Ids(string id) => Read(files[$"{Folder}{id}.tres"], enemies).Encounter.Enemies.Select(enemy => enemy.Id).ToArray();
 
@@ -187,9 +105,9 @@ public class EncounterDataTests
 	[Fact]
 	public void OnlyTheDemosWall_CannotBeFled()
 	{
-		Dictionary<string, string> enemies = EnemyDataTests.EnemyFiles();
+		Dictionary<string, string> enemies = EnemyReader.Files();
 
-		Dictionary<string, bool> cannotFlee = EncounterFiles().ToDictionary(file => file.Key, file => Read(file.Value, enemies).Encounter.CannotFlee);
+		Dictionary<string, bool> cannotFlee = EncounterReader.Files().ToDictionary(file => file.Key, file => Read(file.Value, enemies).Encounter.CannotFlee);
 
 		Assert.Equal(
 			new Dictionary<string, bool>
@@ -204,11 +122,11 @@ public class EncounterDataTests
 	[Fact]
 	public void EveryEnemyOnAMap_CarriesAnEncounter_AndStartsAFight()
 	{
-		Dictionary<string, string> encounters = EncounterFiles();
+		Dictionary<string, string> encounters = EncounterReader.Files();
 		var onMaps = new List<string>();
 		var problems = new List<string>();
 
-		foreach ((string file, string scene) in GameFiles("*.tscn", _ => true))
+		foreach ((string file, string scene) in GameFiles.Find("*.tscn"))
 		{
 			foreach ((string node, bool hasEncounter) in EnemiesOnAMap(scene, encounters.Keys))
 			{

@@ -124,4 +124,14 @@
     <Compile Include="..\..\Game\Localization\LocalizationValidator.cs" Link="GameLogic\LocalizationValidator.cs" />
   </ItemGroup>
 
+  <!--
+    The readers of the game's .tres files, shared with the tools. They are sources and
+    not a library for the same reason as above: a library would bring its own copy of
+    every game class it reads, and to the compiler those would be other types.
+  -->
+  <ItemGroup>
+    <Compile Include="..\..\tools\GameData\*.cs" LinkBase="GameData" />
+    <Using Include="GodotRPGProject.GameData" />
+  </ItemGroup>
+
 </Project>

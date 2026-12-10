@@ -10,23 +10,12 @@ namespace GodotRPGProject.Tests;
 /// together they make a tuning the fight accepts.
 /// </summary>
 /// <remarks>
-/// It reads the way <see cref="StatTuningTests"/> does and reuses its readers, whose own
-/// test pins what they find. That <c>ToValues</c> hands each value to the right parameter
+/// It reads the way <see cref="StatTuningTests"/> does, whose own test pins what the search
+/// of the source finds. That <c>ToValues</c> hands each value to the right parameter
 /// is not covered here and was checked with a headless run.
 /// </remarks>
 public class CombatTuningTests
 {
-	private static readonly string[] ExpectedProperties =
-	{
-		"MinimumDamage", "DamageVariationPercent", "DefendReductionPercent", "FocusAttackPercent", "FocusRounds", "MeditatePercent", "MeditateMinimum", "HealMinimum"
-	};
-
-	/// <summary>The values the resource holds as an <c>int</c>, which the file must write as whole numbers.</summary>
-	private static readonly string[] WholeNumbers =
-	{
-		"MinimumDamage", "DefendReductionPercent", "FocusAttackPercent", "FocusRounds", "MeditatePercent", "MeditateMinimum", "HealMinimum"
-	};
-
 	private static string ResourceSource => ProjectFiles.ReadText("Combat", "CombatTuning.cs");
 
 	private static string TuningFile => ProjectFiles.ReadText("Combat", "combat_tuning.tres");
@@ -35,8 +24,8 @@ public class CombatTuningTests
 	public void TheResource_ExportsTheValuesThisTestKnows()
 	{
 		// When this fails, a property was added to or removed from CombatTuning: update the
-		// list above, CombatTuningValues and the file together.
-		Assert.Equal(ExpectedProperties, StatTuningTests.ExportedProperties(ResourceSource));
+		// reader's list, CombatTuningValues and the file together.
+		Assert.Equal(TuningReader.CombatProperties, StatTuningTests.ExportedProperties(ResourceSource));
 	}
 
 	[Fact]
@@ -49,10 +38,10 @@ public class CombatTuningTests
 	[Fact]
 	public void TheFile_WritesEveryValue_AndNothingElse()
 	{
-		Dictionary<string, double> written = StatTuningTests.WrittenValues(TuningFile);
+		Dictionary<string, double> written = TuningReader.WrittenValues(TuningFile);
 
-		string[] missing = ExpectedProperties.Where(name => !written.ContainsKey(name)).ToArray();
-		string[] unknown = written.Keys.Where(name => !ExpectedProperties.Contains(name)).ToArray();
+		string[] missing = TuningReader.CombatProperties.Where(name => !written.ContainsKey(name)).ToArray();
+		string[] unknown = written.Keys.Where(name => !TuningReader.CombatProperties.Contains(name)).ToArray();
 
 		Assert.True(missing.Length == 0, $"combat_tuning.tres does not write: {string.Join(", ", missing)}. A value equal to the resource's default, 0, is left out by the editor.");
 		Assert.True(unknown.Length == 0, $"combat_tuning.tres writes values the resource does not have: {string.Join(", ", unknown)}.");
@@ -61,20 +50,9 @@ public class CombatTuningTests
 	[Fact]
 	public void TheFilesValues_MakeATuningTheFightAccepts()
 	{
-		Dictionary<string, double> v = StatTuningTests.WrittenValues(TuningFile);
+		(CombatTuningValues tuning, List<string> problems) = TuningReader.ReadCombat(TuningFile);
 
-		foreach (string name in WholeNumbers)
-			Assert.True(v[name] == (int)v[name], $"combat_tuning.tres writes {name} as {v[name]}, and it is a whole number.");
-
-		var tuning = new CombatTuningValues(
-			(int)v["MinimumDamage"],
-			v["DamageVariationPercent"],
-			(int)v["DefendReductionPercent"],
-			(int)v["FocusAttackPercent"],
-			(int)v["FocusRounds"],
-			(int)v["MeditatePercent"],
-			(int)v["MeditateMinimum"],
-			(int)v["HealMinimum"]);
+		Assert.Empty(problems);
 
 		// The pipeline works with it: a hit against armor that stops everything still does
 		// the minimum, so a tuning that builds but breaks the pipeline fails here.
