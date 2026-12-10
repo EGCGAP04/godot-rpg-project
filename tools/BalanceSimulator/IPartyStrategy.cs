@@ -8,7 +8,7 @@ namespace GodotRPGProject.BalanceSimulator;
 /// </summary>
 /// <remarks>
 /// It gives orders and nothing else: the fight's dice are not its own, and the runner refuses
-/// whatever the game's menu would not offer.
+/// whatever the game's menu would not offer. <see cref="PartyStrategies"/> has them by name.
 /// </remarks>
 public interface IPartyStrategy
 {

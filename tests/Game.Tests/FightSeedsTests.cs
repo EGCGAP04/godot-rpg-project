@@ -42,4 +42,24 @@ public class FightSeedsTests
 		Assert.Empty(FightSeeds.Of(1, 0));
 		Assert.Throws<ArgumentOutOfRangeException>(() => FightSeeds.Of(1, -1));
 	}
+
+	[Fact]
+	public void AStrategysSeed_IsWorkedOutFromTheFights_TheSameEveryTime()
+	{
+		// Written down for the reason the others are: the fights of "random" are told apart by it.
+		Assert.Equal(new[] { 379648363, 876747707, 849629901 }, new[] { 1, 2, int.MaxValue }.Select(FightSeeds.ForStrategy));
+		Assert.All(FightSeeds.Of(1, 1000), seed => Assert.InRange(FightSeeds.ForStrategy(seed), 0, int.MaxValue));
+	}
+
+	[Fact]
+	public void AStrategysRolls_AreNotItsFights()
+	{
+		Assert.All(FightSeeds.Of(1, 100), seed => Assert.NotEqual(Rolls(seed), Rolls(FightSeeds.ForStrategy(seed))));
+
+		static double[] Rolls(int seed)
+		{
+			var dice = new SeededCombatRandom(seed);
+			return Enumerable.Range(0, 5).Select(_ => dice.Percent()).ToArray();
+		}
+	}
 }

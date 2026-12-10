@@ -7,8 +7,7 @@ namespace GodotRPGProject.BalanceSimulator;
 
 /// <summary>
 /// Runs every group of the game against the protagonist alone and against everyone, in the
-/// Fantasy world, at levels 1 to 3, and says how many of the fights an attack-only party
-/// wins.
+/// Fantasy world, at levels 1 to 3, and says how many of the fights each strategy wins.
 /// </summary>
 public static class Program
 {
@@ -31,7 +30,6 @@ public static class Program
 		}
 
 		var simulator = new FightSimulator(game, MaxRounds);
-		var strategy = new AttackStrategy();
 		IReadOnlyList<int> seeds = FightSeeds.Of(RunSeed, Fights);
 		string[] everyone = game.Roster.Characters.Take(PartyState.MaximumSize).Select(character => character.Id).ToArray();
 
@@ -42,8 +40,13 @@ public static class Program
 				for (int level = 1; level <= 3; level++)
 				{
 					FightCase fightCase = FightCase.For(game, group, World.Fantasy, members, level);
-					int won = seeds.Count(seed => simulator.Run(fightCase, strategy, seed).Ending == FightEnding.Won);
-					Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{group}, level {level}, {string.Join(", ", members)}: {100.0 * won / Fights:F1}% won"));
+					IEnumerable<string> won = PartyStrategies.Names.Select(name =>
+					{
+						int wins = seeds.Count(seed => simulator.Run(fightCase, PartyStrategies.For(name, game, seed), seed).Ending == FightEnding.Won);
+						return string.Create(CultureInfo.InvariantCulture, $"{name} {100.0 * wins / Fights:F1}%");
+					});
+
+					Console.WriteLine($"{group}, level {level}, {string.Join(", ", members)}: {string.Join(", ", won)}");
 				}
 			}
 		}
