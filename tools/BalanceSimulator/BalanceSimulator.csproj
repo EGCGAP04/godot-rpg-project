@@ -30,6 +30,8 @@
     <Compile Include="..\..\Game\Combat\CombatRunner.cs" Link="GameLogic\CombatRunner.cs" />
     <Compile Include="..\..\Game\Combat\CombatLineup.cs" Link="GameLogic\CombatLineup.cs" />
     <Compile Include="..\..\Game\Combat\CombatAftermath.cs" Link="GameLogic\CombatAftermath.cs" />
+    <Compile Include="..\..\Game\Combat\CombatantNames.cs" Link="GameLogic\CombatantNames.cs" />
+    <Compile Include="..\..\Game\Combat\CombatLog.cs" Link="GameLogic\CombatLog.cs" />
     <Compile Include="..\..\Game\Combat\OrderEntry.cs" Link="GameLogic\OrderEntry.cs" />
     <Compile Include="..\..\Game\Stats\ActionKind.cs" Link="GameLogic\ActionKind.cs" />
     <Compile Include="..\..\Game\Stats\BaseStats.cs" Link="GameLogic\BaseStats.cs" />
@@ -61,8 +63,13 @@
     <Compile Include="..\..\Game\Party\PartySnapshot.cs" Link="GameLogic\PartySnapshot.cs" />
     <Compile Include="..\..\Game\World\World.cs" Link="GameLogic\World.cs" />
     <Compile Include="..\..\Game\Dialogue\IPartyStore.cs" Link="GameLogic\IPartyStore.cs" />
+    <Compile Include="..\..\Game\Dialogue\DialogueNames.cs" Link="GameLogic\DialogueNames.cs" />
     <Compile Include="..\..\Game\Decisions\CombatRecord.cs" Link="GameLogic\CombatRecord.cs" />
     <Compile Include="..\..\Game\Debug\PartyEdits.cs" Link="GameLogic\PartyEdits.cs" />
+    <Compile Include="..\..\Game\Shared\Scripts\DataFileException.cs" Link="GameLogic\DataFileException.cs" />
+    <Compile Include="..\..\Game\Localization\TranslationTable.cs" Link="GameLogic\TranslationTable.cs" />
+    <Compile Include="..\..\Game\Localization\TranslationTableReader.cs" Link="GameLogic\TranslationTableReader.cs" />
+    <Compile Include="..\..\Game\Localization\TextTemplate.cs" Link="GameLogic\TextTemplate.cs" />
   </ItemGroup>
 
   <!-- The readers of the game's .tres files, shared with the tests. -->

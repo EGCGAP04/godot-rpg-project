@@ -97,7 +97,7 @@ public class FightCaseTests
 		Assert.Contains("'abe' is already in the party", Refusal(World.Fantasy, 1, Hero, "abe", "abe"));
 		Assert.Contains("'hero' is already in the party", Refusal(World.Fantasy, 1, Hero, Hero));
 		Assert.Contains("'dan' cannot join: the party already holds 4", Refusal(World.Fantasy, 1, Hero, "abe", "bea", "cid", "dan"));
-		Assert.Contains("no character called 'zoe'", Refusal(World.Fantasy, 1, Hero, "zoe"));
+		Assert.Equal("There is no character called 'zoe'. The game has: hero, abe, bea, cid, dan.", Refusal(World.Fantasy, 1, Hero, "zoe"));
 	}
 
 	[Fact]

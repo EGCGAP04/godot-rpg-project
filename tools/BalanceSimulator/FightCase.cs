@@ -78,6 +78,9 @@ public sealed class FightCase
 
 		foreach (string id in members.Skip(1))
 		{
+			if (!game.Roster.Contains(id))
+				throw new ArgumentException($"There is no character called '{id}'. The game has: {string.Join(", ", game.Roster.Characters.Select(character => character.Id))}.");
+
 			if (!party.TryRecruit(id, out string refusal))
 				throw new ArgumentException(refusal);
 		}
