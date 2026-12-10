@@ -134,4 +134,13 @@
     <Using Include="GodotRPGProject.GameData" />
   </ItemGroup>
 
+  <!--
+    The balance simulator, as sources too. Its Program.cs stays out: it is the one file that
+    does nothing but run the rest, and it would bring a second entry point in.
+  -->
+  <ItemGroup>
+    <Compile Include="..\..\tools\BalanceSimulator\*.cs" Exclude="..\..\tools\BalanceSimulator\Program.cs" LinkBase="BalanceSimulator" />
+    <Using Include="GodotRPGProject.BalanceSimulator" />
+  </ItemGroup>
+
 </Project>

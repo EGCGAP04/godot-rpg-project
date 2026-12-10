@@ -34,7 +34,8 @@ public sealed class LoadedGame
 	public const string CatalogueFile = "Items/items.tres";
 	public const string StartingInventoryFile = "Items/starting_inventory.tres";
 
-	private LoadedGame(StatTuningValues statTuning, ExperienceCurves curves, CombatTuningValues combatTuning, CharacterRosterValues roster, ItemCatalogueValues items, InventorySnapshot startingInventory, IReadOnlyDictionary<string, EncounterValues> encounters)
+	// Internal for the tests, which put a game together with numbers of their own. A tool reads one.
+	internal LoadedGame(StatTuningValues statTuning, ExperienceCurves curves, CombatTuningValues combatTuning, CharacterRosterValues roster, ItemCatalogueValues items, InventorySnapshot startingInventory, IReadOnlyDictionary<string, EncounterValues> encounters)
 	{
 		StatTuning = statTuning;
 		Curves = curves;
