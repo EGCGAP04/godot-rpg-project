@@ -27,8 +27,8 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      # The solution covers both the game and tests/Game.Tests, so every step
-      # below reaches the test project without a working-directory of its own.
+      # The solution covers the game, tests/Game.Tests and tools/BalanceSimulator,
+      # so every step below reaches them without a working-directory of their own.
       - name: Restore dependencies
         run: dotnet restore "Godot RPG Project.sln"
 

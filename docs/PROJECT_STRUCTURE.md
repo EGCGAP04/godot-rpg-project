@@ -282,6 +282,9 @@ godot-rpg-project/
 │
 ├── tests/                      # outside res:// on purpose — see CONVENTIONS.md
 │   └── Game.Tests/
+│       ├── AttackStrategyTests.cs
+│       ├── BalanceCommandTests.cs  # the simulator from its arguments to its text, over the game's files
+│       ├── BalanceReportTests.cs
 │       ├── BaseStatsTests.cs
 │       ├── CharacterDataTests.cs   # every character's file makes a character the rules accept
 │       ├── CharacterRosterTests.cs # the roster lists every character once, and makes a party
@@ -326,7 +329,12 @@ godot-rpg-project/
 │       ├── ExperienceCurveTests.cs
 │       ├── ExperienceCurvesTests.cs
 │       ├── FacingTests.cs
+│       ├── FightCaseTests.cs
+│       ├── FightLogTests.cs
 │       ├── FightOutcomesTests.cs   # every way a fight ends, through every place that tells them apart
+│       ├── FightSeedsTests.cs
+│       ├── FightSimulatorTests.cs  # includes a fight driven by hand, as the combat screen does
+│       ├── FightTallyTests.cs
 │       ├── FlagCatalogueTests.cs
 │       ├── FlagConditionParserTests.cs
 │       ├── FlagConditionTests.cs
@@ -337,13 +345,16 @@ godot-rpg-project/
 │       ├── Game.Tests.csproj
 │       ├── GameFlagsTests.cs       # every flag the code names is declared
 │       ├── GameKeysTests.cs        # every key the game's code and scenes name has its text
+│       ├── GameTextTests.cs
 │       ├── GridFocusTests.cs
 │       ├── InMemoryFlagStore.cs    # stand-in for the decision registry
 │       ├── InMemoryPartyStore.cs   # stand-in for the party, in dialogue tests
 │       ├── InventoryStateTests.cs
 │       ├── ItemDataTests.cs        # every item's file, the catalogue and the starting inventory
 │       ├── ItemValuesTests.cs
+│       ├── LoadedGameTests.cs      # the whole game read at once, and refused with every problem
 │       ├── LocalizationValidatorTests.cs # includes the test that checks every table
+│       ├── MarkdownTableTests.cs
 │       ├── MenuRulesTests.cs
 │       ├── MenusTests.cs           # every menu reads its stick, the overlay's guard and Godot's navigation in order
 │       ├── OrderEntryTests.cs
@@ -352,17 +363,22 @@ godot-rpg-project/
 │       ├── PartySnapshotTests.cs
 │       ├── PartyStateTests.cs
 │       ├── PartyStoreContractTests.cs # the party and its stand-in behave alike
+│       ├── PartyStrategiesTests.cs
 │       ├── PartyUsesTests.cs
 │       ├── PauseOwnerTests.cs      # no script but the Pause autoload writes the pause, and it is the first autoload
 │       ├── PauseReasonsTests.cs
 │       ├── PoText.cs               # writes small .po tables for tests
 │       ├── ProjectFiles.cs         # finds Game/ and its data files from inside a test run
+│       ├── RandomStrategyTests.cs
 │       ├── ScriptedCombatRandom.cs # the dice of the combat tests: rolls written by hand
 │       ├── ScriptedCombatRandomTests.cs
 │       ├── SeededCombatRandomTests.cs
+│       ├── SensibleStrategyTests.cs
+│       ├── SimulatorArgumentsTests.cs
 │       ├── SkillDataTests.cs       # every skill's file makes a skill the rules accept
 │       ├── SkillValuesTests.cs
 │       ├── SnapshotShelfTests.cs
+│       ├── SolutionTests.cs        # every project in the solution, and only the game in an export
 │       ├── StatFormulasTests.cs
 │       ├── StatGrowthValuesTests.cs
 │       ├── StatLineTests.cs
@@ -372,13 +388,49 @@ godot-rpg-project/
 │       ├── StatusTextTests.cs
 │       ├── StickPressesTests.cs
 │       ├── TestFights.cs           # groups and whole scripted fights the combat tests share
+│       ├── TestGame.cs             # a whole game with the tests' numbers, for the simulator's
 │       ├── TestRoster.cs           # the characters, curves and party the party's tests use
 │       ├── TestTuning.cs           # the tuning and the stats the formula and combat tests use
 │       ├── TextTemplateTests.cs
 │       ├── TranslationTableReaderTests.cs
+│       ├── TuningReaderTests.cs    # each number of the tunings reaches its own parameter
 │       ├── TurnOrderTests.cs
 │       ├── WorldAccessTests.cs
-│       └── WorldUnlocksTests.cs
+│       ├── WorldUnlocksTests.cs
+│       └── WrittenFights.cs        # simulated fights written by hand
+│
+├── tools/                      # programs that run the game's rules without Godot — see CONVENTIONS.md
+│   ├── BalanceSimulator/       # simulates fights and reports how they come out
+│   │   ├── AttackStrategy.cs   # everyone attacks the first enemy standing
+│   │   ├── BalanceCommand.cs   # the whole program but the console
+│   │   ├── BalanceReport.cs    # the report as text
+│   │   ├── BalanceSimulator.csproj
+│   │   ├── FightCase.cs        # what is fought: a group, a world, the members and their level
+│   │   ├── FightLog.cs         # one fight, told with the combat log's lines
+│   │   ├── FightSeeds.cs
+│   │   ├── FightSimulator.cs   # runs one fight on the combat core
+│   │   ├── FightTally.cs       # the numbers of one row of the report
+│   │   ├── IPartyStrategy.cs
+│   │   ├── MarkdownTable.cs
+│   │   ├── PartyStrategies.cs  # the strategies by name
+│   │   ├── Program.cs
+│   │   ├── RandomStrategy.cs   # walks the game's menu at random, with dice of its own
+│   │   ├── SensibleStrategy.cs # heals whoever is badly hurt, and hits as hard as it can
+│   │   ├── SimulatedFight.cs
+│   │   ├── SimulatorArguments.cs
+│   │   └── TargetRule.cs
+│   └── GameData/               # reads the game's files without the engine; the tests compile it too
+│       ├── CharacterReader.cs
+│       ├── EncounterReader.cs
+│       ├── EnemyReader.cs
+│       ├── GameFiles.cs        # finds Game/ and its files from inside a build's output
+│       ├── GameText.cs         # the game's text in one language
+│       ├── ItemReader.cs       # an item, the catalogue and the starting inventory
+│       ├── LoadedGame.cs       # everything a fight needs, or every reason there is none
+│       ├── ResourceText.cs     # the sections of a .tres, its lists and its references
+│       ├── RosterReader.cs
+│       ├── SkillReader.cs
+│       └── TuningReader.cs     # the stat tuning with the experience curves, and the combat tuning
 │
 ├── .editorconfig
 ├── .gitattributes
