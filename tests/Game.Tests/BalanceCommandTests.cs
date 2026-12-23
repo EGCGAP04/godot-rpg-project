@@ -93,12 +93,18 @@ public class BalanceCommandTests
 		string[] everyone = game.Roster.Characters.Select(character => character.Id).ToArray();
 		FightCase fightCase = FightCase.For(game, "demo_wall", World.Fantasy, everyone, 2);
 		var simulator = new FightSimulator(game, 200);
-		int won = FightSeeds.Of(9, 50).Count(seed => simulator.Run(fightCase, new AttackStrategy(), seed).Ending == FightEnding.Won);
-		Assert.InRange(won, 1, 49);
+		int won = WonFrom(12);
 
-		string report = Output($"--fight demo_wall --party {string.Join(",", everyone)} --levels 2 --strategy attack --fights 50 --run-seed 9");
+		// The seeds beside it give other shares, or a report over one of those would pass.
+		Assert.InRange(won, 1, 49);
+		Assert.NotEqual(won, WonFrom(11));
+		Assert.NotEqual(won, WonFrom(13));
+
+		string report = Output($"--fight demo_wall --party {string.Join(",", everyone)} --levels 2 --strategy attack --fights 50 --run-seed 12");
 
 		Assert.Contains(FormattableString.Invariant($"| {2.0 * won:F1}% |"), report);
+
+		int WonFrom(int runSeed) => FightSeeds.Of(runSeed, 50).Count(seed => simulator.Run(fightCase, new AttackStrategy(), seed).Ending == FightEnding.Won);
 	}
 
 	[Fact]
