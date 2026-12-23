@@ -18,7 +18,7 @@ public class SensibleStrategyTests
 	/// <summary>Heals 30% of the target's most health, for 4.</summary>
 	private static readonly SkillValues Mend = Skill("mend", 4, SkillTarget.OneAlly, Heal(EffectKind.HealthShare, 30));
 
-	private static EffectValues Heal(EffectKind kind, int amount) => new(kind, amount, perLevelPercent: 0, drainPercent: 0);
+	private static EffectValues Heal(EffectKind kind, int amount, int perLevelPercent = 0) => new(kind, amount, perLevelPercent, drainPercent: 0);
 
 	private static EffectValues OfTheAttack(int percent) => new(EffectKind.AttackDamage, percent, perLevelPercent: 0, drainPercent: 0);
 
@@ -188,6 +188,17 @@ public class SensibleStrategyTests
 
 		Assert.Equal(Attack(First), OnlyOrder(Fight(new[] { Member(20, level: 3, skills: bolt) })));
 		Assert.Equal("bolt", ((SkillOrder)OnlyOrder(Fight(new[] { Member(20, level: 4, skills: bolt) }))).SkillId);
+	}
+
+	[Fact]
+	public void AFixedHeal_CountsTheLevel()
+	{
+		// 5 and as much again per level after the first, against a heal of 8.
+		SkillValues growing = Skill("growing", 3, SkillTarget.OneAlly, Heal(EffectKind.FixedHealth, 5, perLevelPercent: 100));
+		SkillValues steady = Skill("steady", 3, SkillTarget.OneAlly, Heal(EffectKind.FixedHealth, 8));
+
+		Assert.Equal(new SkillOrder(First, "steady", First), OnlyOrder(Fight(new[] { Member(10, most: 100, skills: new[] { growing, steady }) })));
+		Assert.Equal(new SkillOrder(First, "growing", First), OnlyOrder(Fight(new[] { Member(10, most: 100, level: 2, skills: new[] { growing, steady }) })));
 	}
 
 	[Fact]

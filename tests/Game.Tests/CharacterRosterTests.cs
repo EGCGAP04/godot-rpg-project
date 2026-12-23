@@ -52,43 +52,6 @@ public class CharacterRosterTests
 	}
 
 	[Fact]
-	public void TheRoster_PointsAtEachCharacterByTheUidItsFileHas()
-	{
-		// A uid that is another file's would load that file instead, whatever the path says.
-		Dictionary<string, string> files = CharacterReader.Files();
-		var problems = new List<string>();
-		var checkedFiles = new List<string>();
-
-		foreach (ResourceSection reference in ResourceText.Sections(ProjectFiles.ReadText("Characters", "roster.tres")).Where(section => section.Kind == "ext_resource"))
-		{
-			string path = reference.Attributes.GetValueOrDefault("path", "").Replace("res://", "");
-
-			// The roster's script is a reference too, and not a character's.
-			if (!files.TryGetValue(path, out string text))
-				continue;
-
-			checkedFiles.Add(path);
-
-			// The editor writes a uid on every reference it saves, so one without it was
-			// written by hand, and would otherwise go unchecked.
-			if (!reference.Attributes.TryGetValue("uid", out string uid))
-			{
-				problems.Add($"{path} is referenced with no uid.");
-				continue;
-			}
-
-			string own = ResourceText.Sections(text).First(section => section.Kind == "gd_resource").Attributes.GetValueOrDefault("uid");
-
-			if (uid != own)
-				problems.Add($"{path} is referenced as {uid}, and its file says {own}.");
-		}
-
-		// Every character was looked at, so a search that found nothing cannot pass.
-		Assert.Equal(files.Keys.Order(StringComparer.Ordinal), checkedFiles.Order(StringComparer.Ordinal));
-		Assert.Empty(problems);
-	}
-
-	[Fact]
 	public void TheRosterAndTheTuning_MakeAParty_ThatStartsWithTheProtagonistAlone()
 	{
 		// PartyState's constructor is the check: every character's stats must be computable
@@ -173,6 +136,21 @@ public class CharacterRosterTests
 	public void Read_AFileThatIsNotTheRoster_SaysWhy(string resource, string expected)
 	{
 		Assert.Contains(expected, RosterReader.Problems(RosterReader.ReadListing(File_(resource)), TwoFiles));
+	}
+
+	[Fact]
+	public void Read_ACharacterNamedByAnotherOnesUid_IsRefused()
+	{
+		// Godot loads by the uid, so this roster would start with the friend.
+		Dictionary<string, string> files = CharacterReader.Files();
+		string roster = ProjectFiles.ReadText("Characters", "roster.tres");
+		string hero = ResourceText.OwnUid(files["Characters/demo_hero.tres"]);
+		string friend = ResourceText.OwnUid(files["Characters/demo_friend.tres"]);
+
+		(CharacterRosterValues read, List<string> problems) = RosterReader.Read(roster.Replace(hero, friend), files, SkillReader.Files());
+
+		Assert.Null(read);
+		Assert.Equal($"it names Characters/demo_hero.tres as {friend}, and that file's uid is {hero}.", Assert.Single(problems));
 	}
 
 	[Fact]

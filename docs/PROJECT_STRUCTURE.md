@@ -138,7 +138,7 @@ godot-rpg-project/
 │   │   ├── Encounters/                 # groups of enemies, each file named after its id
 │   │   │   ├── demo_patrol.tres        # weak + demo_clumsy, on the map — the protagonist alone wins
 │   │   │   ├── demo_showcase.tres      # demo_armored + demo_nimble + demo_lucky, who mend and spark — a party of three wins
-│   │   │   └── demo_wall.tres          # strong + strong, on the map — the party loses, and cannot flee
+│   │   │   └── demo_wall.tres          # strong + strong, on the map — cannot be fled; three win it with skills and items, and lose it only attacking
 │   │   │
 │   │   ├── EncounterData.cs (+.uid)    # [GlobalClass] Resource: a group's id, its enemies and whether it can be fled
 │   │   ├── EncounterValues.cs (+.uid)  # engine-free: a group, checked, and its experience
@@ -270,7 +270,7 @@ godot-rpg-project/
 │   │   └── world_exit.tscn             # reusable bed / exit trigger
 │   │
 │   ├── Godot RPG Project.csproj
-│   ├── Godot RPG Project.sln   # also covers Game.Tests
+│   ├── Godot RPG Project.sln   # also covers Game.Tests and BalanceSimulator
 │   ├── Main.cs (+.uid)         # coordinates worlds, the player and combat
 │   ├── icon.svg (+.import)
 │   ├── main.tscn               # entry point scene
@@ -369,6 +369,7 @@ godot-rpg-project/
 │       ├── PauseReasonsTests.cs
 │       ├── PoText.cs               # writes small .po tables for tests
 │       ├── ProjectFiles.cs         # finds Game/ and its data files from inside a test run
+│       ├── ProjectReferencesTests.cs # every reference between scenes and resources names a file there is, by its own uid
 │       ├── RandomStrategyTests.cs
 │       ├── ScriptedCombatRandom.cs # the dice of the combat tests: rolls written by hand
 │       ├── ScriptedCombatRandomTests.cs

@@ -106,7 +106,7 @@ public sealed record PendingEnemyAttack(CombatantId Attacker, CombatantId Target
 /// </item>
 /// <item>
 /// In a round the party flees, one roll for the escape, after the turn order's and before
-/// any turn. It is the only roll an order other than an attack makes.
+/// any turn. Defending, focusing and meditating roll nothing.
 /// </item>
 /// </list>
 /// <para>
@@ -155,8 +155,8 @@ public sealed record PendingEnemyAttack(CombatantId Attacker, CombatantId Target
 /// with no ordered target: one member by a roll, the whole party in its order, or its own
 /// side's most hurt. <b>Each damage it does to a member is a step,</b> one for each effect
 /// on each member, answered as an attack is (<see cref="PendingEnemyAttack.SkillId"/> says
-/// which skill), and its life steal comes from the damage answered, so a hit dodged in real
-/// time steals nothing. Its heals apply without stopping.
+/// which skill), and its life steal comes from the health the member lost to the damage
+/// answered, so a hit dodged in real time steals nothing. Its heals apply without stopping.
 /// </para>
 /// <para>
 /// <b>A member who uses an item spends it on their turn</b> (<see cref="ItemUsed"/>), from
@@ -697,7 +697,7 @@ public sealed class CombatRunner
 		if (target.IsDown)
 			target = PickStanding(_enemies);
 
-		// Enemies only attack: none of them defends.
+		// An enemy attacks or uses a skill, and never defends.
 		BaseStats attacking = AttackingStats(actor);
 		AttackResult result = _pipeline.Resolve(attacking, target.Stats, attacking.AttackDamage, ActionKind.Attack, _random, defending: false);
 		Apply(actor, target, result, result.Damage, drain: null);
@@ -990,17 +990,19 @@ public sealed class CombatRunner
 	/// <summary>
 	/// Takes a hit's damage out of its target, then gives its life steal back to the attacker
 	/// when <paramref name="drain"/> is an effect that steals, and only then lets the target go
-	/// down, so the hit that ends the fight steals too.
+	/// down, so the hit that ends the fight steals too. The steal is a share of the health the
+	/// target lost: damage past what it had left gives nothing back.
 	/// </summary>
 	/// <param name="drain">The effect that hit, or null for an attack, which steals nothing.</param>
 	private void Apply(Combatant attacker, Combatant target, AttackResult result, int damageTaken, EffectValues drain)
 	{
+		int before = target.HealthPoints;
 		target.TakeDamage(damageTaken);
 		_events.Add(new AttackResolved(attacker.Id, target.Id, result, damageTaken, target.HealthPoints));
 
 		if (drain is { DrainPercent: > 0 })
 		{
-			int drained = attacker.RecoverHealth(EffectAmounts.Drain(drain, damageTaken));
+			int drained = attacker.RecoverHealth(EffectAmounts.Drain(drain, before - target.HealthPoints));
 			_events.Add(new Drained(attacker.Id, drained, attacker.HealthPoints));
 		}
 

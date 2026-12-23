@@ -119,6 +119,29 @@ public class LoadedGameTests
 		Assert.StartsWith($"{LoadedGame.CombatTuningFile}: ", Assert.Single(Problems(With(LoadedGame.CombatTuningFile, "FocusRounds = 3", "FocusRounds = 3\nFocusRounds = 4"))));
 	}
 
+	/// <summary>What a badly solved merge leaves. One file of each reader, so none is left out.</summary>
+	[Theory]
+	[InlineData(LoadedGame.StatTuningFile, "")]
+	[InlineData(LoadedGame.CombatTuningFile, "")]
+	[InlineData(LoadedGame.RosterFile, "")]
+	[InlineData(LoadedGame.CatalogueFile, "")]
+	[InlineData(LoadedGame.StartingInventoryFile, "")]
+	[InlineData(Wall, "")]
+	[InlineData(Hero, LoadedGame.RosterFile)]
+	[InlineData(Potion, LoadedGame.CatalogueFile)]
+	[InlineData(Spark, LoadedGame.RosterFile)]
+	[InlineData("Enemy/strong_enemy.tres", Wall)]
+	public void From_RefusesAFileWithTwoResources_AndNamesIt(string file, string readThrough)
+	{
+		Dictionary<string, string> files = TheGame();
+		files[file] += "\n[resource]\nId = \"another\"\n";
+
+		Assert.Contains(Problems(files), problem =>
+			problem.StartsWith(readThrough == "" ? file : readThrough, StringComparison.Ordinal)
+			&& problem.Contains(file, StringComparison.Ordinal)
+			&& problem.Contains("it has 2 [resource] sections, and a file holds one resource.", StringComparison.Ordinal));
+	}
+
 	[Fact]
 	public void From_RefusesFilesThatAreRightOneByOne_AndDoNotGoTogether()
 	{

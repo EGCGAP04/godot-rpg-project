@@ -100,4 +100,24 @@ public class RandomStrategyTests
 			new CombatOrder[] { new ItemOrder(CombatantId.Party(0), "potion", CombatantId.Party(2)), new ItemOrder(CombatantId.Party(1), "bomb", null), new AttackOrder(CombatantId.Party(2), CombatantId.Enemy(0)) },
 			Orders(fight, dice));
 	}
+
+	/// <summary>
+	/// With the fight's own seed the strategy would get the very rolls the fight makes, and
+	/// what it chooses would depend on how the round is going to go.
+	/// </summary>
+	[Fact]
+	public void InARun_ItsDiceAreItsOwn_AndNotTheFights()
+	{
+		LoadedGame game = TestGame.With(TestFights.Foe());
+		int[] seeds = Enumerable.Range(1, 20).ToArray();
+
+		CombatOrder[] inARun = seeds.SelectMany(seed => PartyStrategies.For(PartyStrategies.Random, game, seed).OrdersFor(AFight())).ToArray();
+
+		Assert.Equal(seeds.SelectMany(seed => With(FightSeeds.ForStrategy(seed))), inARun);
+		Assert.NotEqual(seeds.SelectMany(seed => With(seed)), inARun);
+
+		CombatRunner AFight() => Fight(new[] { Member(8, Spark, Mend), Member(8, Spark, Mend) });
+
+		IReadOnlyList<CombatOrder> With(int seed) => new RandomStrategy(new SeededCombatRandom(seed)).OrdersFor(AFight());
+	}
 }

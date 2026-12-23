@@ -410,7 +410,7 @@ public class CombatRunnerSkillsTests
 	// --- Life steal ---
 
 	[Fact]
-	public void LifeSteal_FollowsTheHit_WithItsShareOfTheDamage()
+	public void LifeSteal_FollowsTheHit_WithItsShareOfTheHealthLost()
 	{
 		var random = new ScriptedCombatRandom().Hit().EnemyMisses();
 		CombatRunner runner = Start(random, new[] { Member(100, 10, 30, healthLeft: 50) }, Foe(100, 5, 10));
@@ -471,6 +471,47 @@ public class CombatRunnerSkillsTests
 				new FightEnded(CombatResult.Won)
 			},
 			events);
+		random.RequireUsedUp();
+	}
+
+	[Theory]
+	[InlineData(3, 1)]
+	[InlineData(1, 0)]
+	public void LifeSteal_CountsTheHealthTheTargetHadLeft_NotTheDamagePastIt(int healthLeft, int drained)
+	{
+		var random = new ScriptedCombatRandom().Hit();
+		CombatRunner runner = Start(random, new[] { Member(100, 10, 30, healthLeft: 50) }, Foe(100, 5, 10, healthLeft: healthLeft));
+
+		CombatEvent[] events = PlayRound(runner, Use(0, Leech, E(0)));
+
+		// The hit is still told whole: only what is given back changes.
+		Assert.Equal(
+			new CombatEvent[]
+			{
+				new SkillUsed(P(0), "leech", 16),
+				new AttackResolved(P(0), E(0), Hit(10), 10, 0),
+				new Drained(P(0), drained, 50 + drained),
+				new CombatantDowned(E(0)),
+				new FightEnded(CombatResult.Won)
+			},
+			events);
+		random.RequireUsedUp();
+	}
+
+	[Fact]
+	public void LifeSteal_OnEveryEnemy_CountsWhatEachOneLost()
+	{
+		SkillValues tide = Skill("tide", 4, SkillTarget.AllFoes, Damage(100, drain: 50));
+		var random = new ScriptedCombatRandom().Hit().Hit().EnemyMisses();
+		CombatRunner runner = Start(
+			random,
+			new[] { Member(100, 10, 30, healthLeft: 50, skills: new[] { tide }) },
+			Foe(100, 5, 10, healthLeft: 3),
+			Foe(100, 5, 9));
+
+		CombatEvent[] events = PlayRound(runner, Use(0, tide, null));
+
+		Assert.Equal(new[] { new Drained(P(0), 1, 51), new Drained(P(0), 5, 56) }, events.OfType<Drained>());
 		random.RequireUsedUp();
 	}
 

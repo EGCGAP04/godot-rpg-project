@@ -72,18 +72,21 @@ public sealed class EffectAmounts
 	}
 
 	/// <summary>
-	/// The health a hit's life steal gives back to whoever did it: its share of the damage
-	/// done, rounded down, with no minimum. A hit that did nothing steals nothing.
+	/// The health a hit's life steal gives back to whoever did it: its share of the health
+	/// its target lost, rounded down, with no minimum. A hit that took nothing steals nothing.
 	/// </summary>
-	/// <param name="damageDone">The damage the hit did, as it was taken: 0 for a miss.</param>
-	public static int Drain(EffectValues effect, int damageDone)
+	/// <param name="healthLost">
+	/// What the hit took from its target: 0 for a miss, and no more than the target had left,
+	/// however large the hit.
+	/// </param>
+	public static int Drain(EffectValues effect, int healthLost)
 	{
 		ArgumentNullException.ThrowIfNull(effect);
 
-		if (damageDone < 0)
-			throw new ArgumentOutOfRangeException(nameof(damageDone), damageDone, "The damage a hit did is 0 or more.");
+		if (healthLost < 0)
+			throw new ArgumentOutOfRangeException(nameof(healthLost), healthLost, "The health a hit took is 0 or more.");
 
-		return Capped((Int128)damageDone * effect.DrainPercent / 100);
+		return Capped((Int128)healthLost * effect.DrainPercent / 100);
 	}
 
 	/// <summary>A fixed amount at a level, times 100, so the one division is the caller's.</summary>

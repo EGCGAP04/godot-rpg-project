@@ -77,7 +77,7 @@ public sealed record Healed(CombatantId User, CombatantId Target, int Amount, in
 /// goes down, so the hit that ends a fight steals too. Every hit of an effect that steals
 /// life has one, even when it steals nothing.
 /// </summary>
-/// <param name="Amount">The health the user got back: 0 for a hit that did nothing, or a user at their most.</param>
+/// <param name="Amount">The health the user got back: 0 for a hit that did nothing or took too little for its share to reach 1, or a user at their most.</param>
 /// <param name="HealthAfter">The user's health now. Whoever shows the fight copies it.</param>
 public sealed record Drained(CombatantId User, int Amount, int HealthAfter) : CombatEvent;
 

@@ -13,7 +13,7 @@ using Godot;
 /// </para>
 /// <para>
 /// Registered after <c>Party</c> and before <c>DebugTools</c> under <c>[autoload]</c>,
-/// which will reach the inventory for its snapshots.
+/// which reaches the inventory for its snapshots.
 /// </para>
 /// </remarks>
 public partial class Inventory : Node

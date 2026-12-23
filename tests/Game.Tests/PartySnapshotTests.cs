@@ -101,7 +101,7 @@ public class PartySnapshotTests
 		party.Recruit("bea");
 		party.Award(World.Fantasy, 100);
 		party.Award(World.Nightmare, 100);
-		party.FullHeal(Hero, World.Fantasy);
+		party.HealEveryone(World.Fantasy);
 		party.Restore(saved);
 
 		Assert.Equal(new[] { Hero, "abe" }, party.Members);

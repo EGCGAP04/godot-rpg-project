@@ -58,7 +58,7 @@ public sealed record EffectValues
 	/// <summary>How much a fixed amount grows with each level after the first, as a percentage of itself. 0 for the other kinds.</summary>
 	public int PerLevelPercent { get; }
 
-	/// <summary>The share of the damage done that heals whoever did it, as a percentage. 0 for a heal.</summary>
+	/// <summary>The share of the health its target lost that heals whoever did it, as a percentage. 0 for a heal.</summary>
 	public int DrainPercent { get; }
 
 	/// <summary>Whether the effect does damage, so it goes through the damage pipeline; otherwise it heals.</summary>

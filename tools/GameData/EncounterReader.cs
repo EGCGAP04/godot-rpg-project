@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 
 namespace GodotRPGProject.GameData;
 
@@ -27,29 +26,24 @@ public static class EncounterReader
 	{
 		var problems = new List<string>();
 		List<ResourceSection> sections = ResourceText.Sections(text);
-		ResourceSection resource = ResourceText.Resource(sections);
+		ResourceSection resource = ResourceText.Resource(sections, out string missing);
 
 		if (resource == null)
-			return (null, new List<string> { "no [resource] section." });
+			return (null, new List<string> { missing });
 
 		foreach (string name in resource.Properties.Select(pair => pair.Key).Where(name => !Properties.Contains(name)))
 			problems.Add($"it writes '{name}', which EncounterData does not have.");
 
-		Match list = Regex.Match(resource.Values.GetValueOrDefault("Enemies", ""), @"^Array\[ExtResource\(""[^""]+""\)\]\(\[(.*)\]\)$");
+		string written = resource.Values.GetValueOrDefault("Enemies");
 		var group = new List<EnemyValues>();
 
-		if (!list.Success)
+		if (written == null)
 			problems.Add("it has no list of enemies.");
 
-		foreach (string entry in ResourceText.SplitEntries(list.Groups[1].Value))
+		foreach (string entry in ResourceText.ListEntries(sections, written, "res://Enemy/EnemyData.cs", "its enemies are", problems))
 		{
-			string file = ResourceText.PathInsideGame(ResourceText.ExtResource(sections, entry));
-
-			if (!enemyFiles.TryGetValue(file, out string enemyText))
-			{
-				problems.Add($"its entry '{entry}' is not an enemy file of the game.");
+			if (ResourceText.ReferencedFile(sections, entry, enemyFiles, "its enemy", "an enemy file", problems) is not (string file, string enemyText))
 				continue;
-			}
 
 			(EnemyValues enemy, List<string> found) = EnemyReader.Read(enemyText, skillFiles);
 

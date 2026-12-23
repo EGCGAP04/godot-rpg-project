@@ -128,10 +128,10 @@ public static class TuningReader
 
 	private static (Dictionary<string, double> Values, List<string> Problems) ReadEvery(string text, IReadOnlyList<string> properties)
 	{
-		ResourceSection resource = ResourceText.Resource(ResourceText.Sections(text));
+		ResourceSection resource = ResourceText.Resource(ResourceText.Sections(text), out string missing);
 
 		if (resource == null)
-			return (null, new List<string> { "no [resource] section." });
+			return (null, new List<string> { missing });
 
 		Dictionary<string, double> values = WrittenValues(text);
 		var problems = new List<string>();

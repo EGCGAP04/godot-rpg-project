@@ -93,12 +93,18 @@ public class BalanceCommandTests
 		string[] everyone = game.Roster.Characters.Select(character => character.Id).ToArray();
 		FightCase fightCase = FightCase.For(game, "demo_wall", World.Fantasy, everyone, 2);
 		var simulator = new FightSimulator(game, 200);
-		int won = FightSeeds.Of(9, 50).Count(seed => simulator.Run(fightCase, new AttackStrategy(), seed).Ending == FightEnding.Won);
-		Assert.InRange(won, 1, 49);
+		int won = WonFrom(12);
 
-		string report = Output($"--fight demo_wall --party {string.Join(",", everyone)} --levels 2 --strategy attack --fights 50 --run-seed 9");
+		// The seeds beside it give other shares, or a report over one of those would pass.
+		Assert.InRange(won, 1, 49);
+		Assert.NotEqual(won, WonFrom(11));
+		Assert.NotEqual(won, WonFrom(13));
+
+		string report = Output($"--fight demo_wall --party {string.Join(",", everyone)} --levels 2 --strategy attack --fights 50 --run-seed 12");
 
 		Assert.Contains(FormattableString.Invariant($"| {2.0 * won:F1}% |"), report);
+
+		int WonFrom(int runSeed) => FightSeeds.Of(runSeed, 50).Count(seed => simulator.Run(fightCase, new AttackStrategy(), seed).Ending == FightEnding.Won);
 	}
 
 	[Fact]
@@ -128,6 +134,8 @@ public class BalanceCommandTests
 	[InlineData("--party demo_friend", "A party starts with the protagonist, 'demo_hero'.")]
 	[InlineData("--party demo_hero,zoe", "There is no character called 'zoe'. The game has: demo_hero, ")]
 	[InlineData("--levels 98-100 --fights 1", "Levels in the Fantasy world go from 1 to 99, and 100 is not one.")]
+	[InlineData("--levels 1-2147483647 --fights 1", "Levels in the Fantasy world go from 1 to 99, and 100 is not one.")]
+	[InlineData("--fights 2147483647", "command line: '--fights 2147483647' is not a whole number from 1 to 10000000.")]
 	public void WhatIsWrong_StopsItWithExitCode1_BeforeAnyFight(string line, string problem)
 	{
 		(int exitCode, string output, string errors) = Run(line);

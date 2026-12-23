@@ -28,7 +28,7 @@ public class BalanceReportTests
 	private static readonly string Expected = $"""
 		# Balance report
 
-		Fantasy world, 4 fights per row, run seed 1, at most 200 rounds each. Win shares are within ±49.0 points. Rounds are over the fights that ended; what is left and who was knocked out, over those won.
+		Fantasy world, 4 fights per row, run seed 1, at most 200 rounds each. Win shares are within ±49.0 points, with 95% confidence, and closer the further they are from 50%. Rounds are over the fights that ended; what is left and who was knocked out, over those won.
 
 		| Group    | Party          | Level | attack | random |
 		| -------- | -------------- | ----: | -----: | -----: |
@@ -88,6 +88,20 @@ public class BalanceReportTests
 		Assert.Contains("| 1     | attack   | 0.0% |    1.0 |       — |          — |           — |        0 |", report);
 		Assert.DoesNotContain("first win", report);
 		Assert.Contains("longest, 1 round:", report);
+	}
+
+	[Fact]
+	public void AShareThatOnlyRoundsToAllOrNothing_SaysItIsNot()
+	{
+		// One of 3000 is 0.03%, and the rest 99.97%.
+		SimulatedFight[] wins = Enumerable.Range(2, 2999).Select(seed => AnEasyWin(seed, 3)).ToArray();
+		SimulatedFight[] losses = Enumerable.Range(2, 2999).Select(seed => ALoss(seed, 3)).ToArray();
+
+		string report = BalanceReport.Of(new[] { Row("attack", wins.Prepend(ALoss(1, 3)).ToArray()), Row("random", losses.Prepend(AnEasyWin(1, 3)).ToArray()) }, Asked("--fights 3000"));
+
+		Assert.Contains("|     1 | >99.9% |  <0.1% |", report);
+		Assert.DoesNotContain("100.0%", report);
+		Assert.DoesNotContain(" 0.0%", report);
 	}
 
 	[Fact]

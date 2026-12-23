@@ -40,7 +40,7 @@ public static class BalanceReport
 		report.Append(Inv($"{asked.World} world, {asked.Fights:N0} {Counted(asked.Fights, "fight")} per row, run seed {asked.RunSeed}, at most {asked.MaxRounds:N0} {Counted(asked.MaxRounds, "round")} each. "));
 
 		// Half of a 95% interval for a share of one half, the widest there is.
-		report.Append(Inv($"Win shares are within ±{98 / Math.Sqrt(asked.Fights):F1} points. "));
+		report.Append(Inv($"Win shares are within ±{98 / Math.Sqrt(asked.Fights):F1} points, with 95% confidence, and closer the further they are from 50%. "));
 		report.Append("Rounds are over the fights that ended; what is left and who was knocked out, over those won.\n\n");
 		report.Append(Summary(rows));
 
@@ -146,7 +146,24 @@ public static class BalanceReport
 
 	private static string LevelOf(ReportRow row) => row.Case.Level is int level ? Inv($"{level}") : "age";
 
-	private static string Percent(double? share) => share is double known ? Inv($"{known:F1}%") : Nothing;
+	/// <summary>
+	/// A share with one decimal. <c>100.0%</c> means every one and <c>0.0%</c> none: a share
+	/// that only rounds to either says which side of it it is on.
+	/// </summary>
+	private static string Percent(double? share)
+	{
+		if (share is not double known)
+			return Nothing;
+
+		string rounded = Inv($"{known:F1}%");
+
+		return rounded switch
+		{
+			"100.0%" when known < 100 => ">99.9%",
+			"0.0%" when known > 0 => "<0.1%",
+			_ => rounded
+		};
+	}
 
 	private static string Number(double? number, string format) => number is double known ? known.ToString(format, CultureInfo.InvariantCulture) : Nothing;
 

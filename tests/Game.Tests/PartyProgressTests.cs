@@ -80,7 +80,6 @@ public class PartyProgressTests
 		Assert.Throws<ArgumentException>(() => party.StatsOf(id, World.Fantasy));
 		Assert.Throws<ArgumentException>(() => party.SetHealthPoints(id, World.Fantasy, 1));
 		Assert.Throws<ArgumentException>(() => party.SetManaPoints(id, World.Fantasy, 1));
-		Assert.Throws<ArgumentException>(() => party.FullHeal(id, World.Fantasy));
 	}
 
 	[Fact]
@@ -153,26 +152,13 @@ public class PartyProgressTests
 	}
 
 	[Fact]
-	public void FullHeal_GivesBothBack_InThatWorldOnly()
-	{
-		PartyState party = TestRoster.Party();
-		party.SetHealthPoints(Hero, World.Fantasy, 3);
-		party.SetManaPoints(Hero, World.Fantasy, 4);
-		party.SetHealthPoints(Hero, World.Nightmare, 5);
-
-		party.FullHeal(Hero, World.Fantasy);
-
-		Assert.Equal(Progress(1, 0, 20, 10), party.ProgressOf(Hero, World.Fantasy));
-		Assert.Equal(Progress(1, 0, 5, 6), party.ProgressOf(Hero, World.Nightmare));
-	}
-
-	[Fact]
 	public void HealEveryone_HealsTheWholeRoster_InThatWorldOnly()
 	{
 		// Bea is not in the party: whoever left hurt comes back healed too.
 		PartyState party = TestRoster.Party("abe", "bea");
 		party.Recruit("abe");
 		party.SetHealthPoints(Hero, World.Fantasy, 3);
+		party.SetManaPoints(Hero, World.Fantasy, 4);
 		party.SetManaPoints("abe", World.Fantasy, 0);
 		party.SetHealthPoints("bea", World.Fantasy, 1);
 		party.SetManaPoints("bea", World.Fantasy, 2);
@@ -243,9 +229,9 @@ public class PartyProgressTests
 		party.SetHealthPoints(Hero, World.Fantasy, 7);
 		party.SetHealthPoints(Hero, World.Fantasy, 7);
 		party.SetManaPoints("abe", World.Nightmare, 99); // already full: clamped to what it was
-		party.FullHeal("abe", World.Real);
+		party.HealEveryone(World.Real); // everyone is full there
 		party.SetManaPoints("abe", World.Nightmare, 1);
-		party.FullHeal(Hero, World.Fantasy);
+		party.HealEveryone(World.Fantasy);
 
 		Assert.Equal(new[] { (Hero, World.Fantasy), ("abe", World.Nightmare), (Hero, World.Fantasy) }, changes);
 	}

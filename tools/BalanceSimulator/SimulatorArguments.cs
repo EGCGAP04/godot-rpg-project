@@ -14,7 +14,7 @@ namespace GodotRPGProject.BalanceSimulator;
 ///                        the protagonist alone and then everyone
 /// --levels &lt;levels&gt;      one, or a range such as 1-6; 1-3 if left out
 /// --strategy &lt;name&gt;      attack, sensible or random; the three if left out
-/// --fights &lt;number&gt;      the fights of each row; 10000 if left out
+/// --fights &lt;number&gt;      the fights of each row, up to 10000000; 10000 if left out
 /// --max-rounds &lt;number&gt;  the rounds a fight is given; 200 if left out
 /// --run-seed &lt;number&gt;    the seed the fights' seeds are drawn from; 1 if left out
 /// --seed &lt;number&gt;        runs one fight, the one of this seed, and shows its log
@@ -34,6 +34,13 @@ namespace GodotRPGProject.BalanceSimulator;
 public sealed record SimulatorArguments
 {
 	public const int DefaultFights = 10_000;
+
+	/// <summary>
+	/// The most fights a row takes. Their seeds are held together, and at ten million a share
+	/// is already within ±0.03 points.
+	/// </summary>
+	public const int MostFights = 10_000_000;
+
 	public const int DefaultMaxRounds = 200;
 	public const int DefaultRunSeed = 1;
 
@@ -53,8 +60,12 @@ public sealed record SimulatorArguments
 	/// <summary>The one party to fight with, or null for the protagonist alone and then everyone.</summary>
 	public IReadOnlyList<string> Party { get; private init; }
 
-	/// <summary>The levels, from the lowest. One entry that is null in the Real world, where a level is an age.</summary>
-	public IReadOnlyList<int?> Levels { get; private init; }
+	/// <summary>
+	/// The levels, from the lowest. One entry that is null in the Real world, where a level is
+	/// an age. They are counted out as they are read, never held: how high they can go is the
+	/// game's to say, so a range that goes far past it must stop at the first one there is not.
+	/// </summary>
+	public IEnumerable<int?> Levels { get; private init; }
 
 	public IReadOnlyList<string> Strategies { get; private init; } = PartyStrategies.Names;
 
@@ -89,7 +100,7 @@ public sealed record SimulatorArguments
 			Party = given.TryGetValue("--party", out string party) ? party.Split(',').Select(member => Id("--party", member)).ToArray() : null,
 			Levels = world == World.Real ? new int?[] { null } : LevelsOf(given.GetValueOrDefault("--levels", "1-3")),
 			Strategies = given.TryGetValue("--strategy", out string strategy) ? new[] { StrategyNamed(strategy) } : PartyStrategies.Names,
-			Fights = Number(given, "--fights", lowest: 1) ?? DefaultFights,
+			Fights = Number(given, "--fights", lowest: 1, highest: MostFights) ?? DefaultFights,
 			MaxRounds = Number(given, "--max-rounds", lowest: 1) ?? DefaultMaxRounds,
 			RunSeed = Number(given, "--run-seed", lowest: 0) ?? DefaultRunSeed,
 			Seed = Number(given, "--seed", lowest: 0)
@@ -151,7 +162,7 @@ public sealed record SimulatorArguments
 		if (missing.Length > 0)
 			throw Wrong($"'--seed' runs one fight, so it also needs {Listed(missing)}");
 
-		if (world != World.Real && LevelsOf(given["--levels"]).Count > 1)
+		if (world != World.Real && LevelsOf(given["--levels"]).Skip(1).Any())
 			throw Wrong($"'--seed' runs one fight, so it needs one level, and '--levels {given["--levels"]}' is more");
 
 		string[] ofAReport = new[] { "--fights", "--run-seed" }.Where(given.ContainsKey).ToArray();
@@ -179,24 +190,24 @@ public sealed record SimulatorArguments
 	private static string StrategyNamed(string name) =>
 		PartyStrategies.Names.Contains(name) ? name : throw Wrong($"'{name}' is not a strategy; the strategies are {Listed(PartyStrategies.Names)}");
 
-	private static IReadOnlyList<int?> LevelsOf(string value)
+	private static IEnumerable<int?> LevelsOf(string value)
 	{
 		string[] ends = value.Split('-');
 
 		if (ends.Length > 2 || !IsNumber(ends[0], 1, out int first) || !IsNumber(ends[^1], 1, out int last) || first > last)
 			throw Wrong($"'--levels {value}' is neither a level nor a range of them, such as 3 or 1-6; levels are whole numbers from 1");
 
-		return Enumerable.Range(0, last - first + 1).Select(each => (int?)(first + each)).ToArray();
+		return Enumerable.Range(0, last - first + 1).Select(each => (int?)(first + each));
 	}
 
-	private static int? Number(Dictionary<string, string> given, string argument, int lowest)
+	private static int? Number(Dictionary<string, string> given, string argument, int lowest, int highest = int.MaxValue)
 	{
 		if (!given.TryGetValue(argument, out string value))
 			return null;
 
-		return IsNumber(value, lowest, out int number)
+		return IsNumber(value, lowest, out int number) && number <= highest
 			? number
-			: throw Wrong($"'{argument} {value}' is not a whole number from {lowest} to {int.MaxValue}");
+			: throw Wrong($"'{argument} {value}' is not a whole number from {lowest} to {highest}");
 	}
 
 	// NumberStyles.None takes digits only, so a sign or a number past int.MaxValue fails here.

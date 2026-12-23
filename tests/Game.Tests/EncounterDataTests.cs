@@ -189,6 +189,7 @@ public class EncounterDataTests
 	public static TheoryData<string, string, string, string> FilesThatAreNotAnEncounter() => new()
 	{
 		{ "no enemies written", "demo_pair", "", "" },
+		{ "a list of something else", "demo_pair", "Enemies = Array[ExtResource(\"1_e\")]([ExtResource(\"3_weak\")])", "" },
 		{ "an empty list", "demo_pair", "Enemies = Array[ExtResource(\"2_d\")]([])", "" },
 		{ "an enemy that is not a file", "demo_pair", "Enemies = Array[ExtResource(\"2_d\")]([ExtResource(\"4_missing\")])", "" },
 		{ "an empty entry", "demo_pair", "Enemies = Array[ExtResource(\"2_d\")]([ExtResource(\"3_weak\"), null])", "" },
@@ -207,6 +208,20 @@ public class EncounterDataTests
 		Assert.NotNull(what);
 		Assert.Null(encounter);
 		Assert.Single(problems);
+	}
+
+	[Fact]
+	public void Read_AnEnemyNamedByAnotherOnesUid_IsRefused()
+	{
+		// Godot loads by the uid, so this group would fight the strong enemy.
+		Dictionary<string, string> enemies = EnemyReader.Files();
+		string weak = ResourceText.OwnUid(enemies["Enemy/weak_enemy.tres"]);
+		string strong = ResourceText.OwnUid(enemies["Enemy/strong_enemy.tres"]);
+
+		(EncounterValues encounter, List<string> problems) = Read(EncounterReader.Files()[$"{Folder}demo_patrol.tres"].Replace(weak, strong), enemies);
+
+		Assert.Null(encounter);
+		Assert.Equal($"its enemy names Enemy/weak_enemy.tres as {strong}, and that file's uid is {weak}.", Assert.Single(problems));
 	}
 
 	[Fact]

@@ -197,14 +197,6 @@ public sealed class PartyState : IPartyStore
 		Change(id, world, progress with { ManaPoints = Math.Clamp(value, 0, StatsOf(id, world).ManaPoints) });
 	}
 
-	/// <summary>Gives a character all their health points and mana points back in a world.</summary>
-	/// <exception cref="ArgumentException">The roster has no character with this id.</exception>
-	public void FullHeal(string id, World world)
-	{
-		BaseStats stats = StatsOf(id, world);
-		Change(id, world, ProgressOf(id, world) with { HealthPoints = stats.HealthPoints, ManaPoints = stats.ManaPoints });
-	}
-
 	/// <summary>
 	/// Gives every character of the roster, in the party or not, all their health points and
 	/// mana points back in a world. It is what entering a world does (#107), so someone who

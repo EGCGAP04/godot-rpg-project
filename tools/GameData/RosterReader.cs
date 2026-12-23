@@ -19,10 +19,10 @@ public static class RosterReader
 	{
 		var problems = new List<string>();
 		List<ResourceSection> sections = ResourceText.Sections(text);
-		ResourceSection resource = ResourceText.Resource(sections);
+		ResourceSection resource = ResourceText.Resource(sections, out string missing);
 
 		if (resource == null)
-			return new RosterListing(null, Array.Empty<string>(), new[] { "no [resource] section." });
+			return new RosterListing(null, Array.Empty<string>(), new[] { missing });
 
 		Dictionary<string, string> paths = sections
 			.Where(section => section.Kind == "ext_resource")
@@ -100,6 +100,14 @@ public static class RosterReader
 	{
 		RosterListing listing = ReadListing(text);
 		List<string> problems = Problems(listing, characterFiles.Keys.ToList());
+
+		foreach (ResourceSection reference in ResourceText.Sections(text).Where(section => section.Kind == "ext_resource"))
+		{
+			string file = ResourceText.PathInsideGame(reference);
+
+			if (characterFiles.TryGetValue(file, out string character) && ResourceText.UidProblem(reference, file, ResourceText.OwnUid(character), "it") is string problem)
+				problems.Add(problem);
+		}
 
 		if (problems.Count > 0)
 			return (null, problems);

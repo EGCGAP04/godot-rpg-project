@@ -311,4 +311,21 @@ public class CombatRunnerEnemySkillsTests
 			events);
 		random.RequireUsedUp();
 	}
+
+	[Theory]
+	[InlineData(3, 1, 91)]
+	[InlineData(1, 0, 90)]
+	public void AnEnemysLifeSteal_CountsTheHealthTheMemberHadLeft_HoweverLargeTheAnswer(int healthLeft, int drained, int healthAfter)
+	{
+		SkillValues leech = Skill("leech", 4, SkillTarget.OneFoe, Damage(100, drain: 50));
+		var random = new ScriptedCombatRandom().Hit().Index(1, among: 2).Target(0, among: 1).Hit();
+		CombatRunner runner = Start(random, new[] { Member(100, 10, 30, healthLeft: healthLeft) }, Enemy(100, 7, 20, mana: 4, attackWeight: 1, (leech, 1)));
+
+		runner.SubmitOrders(new[] { new AttackOrder(P(0), E(0)) });
+		runner.AnswerEnemyAttack(7);
+
+		Assert.Equal(new Drained(E(0), drained, healthAfter), Assert.Single(runner.TakeEvents().OfType<Drained>()));
+		Assert.Equal(CombatResult.Lost, runner.Result);
+		random.RequireUsedUp();
+	}
 }

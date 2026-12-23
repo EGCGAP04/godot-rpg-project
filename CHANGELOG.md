@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A fled fight is a third outcome, recorded in the history as `fled` and counted in a new counter, `combat.escapes`. Nobody gains experience from it, the enemy stays on the map and the player where they were
 - `EncounterData.CannotFlee`, for a group that cannot be fled; `demo_wall` is one
 - A test that puts every outcome of a fight through every place that tells them apart, so a new one cannot pass for an old one
-- **Skills with mana, and items, in a fight.** Skills and items are data, in `Skills/` and `Items/`: a target (one foe, one ally or every foe) and a list of effects, from damage drawn from the attack or fixed and growing with the level, to a heal of a share of the most health or a fixed one; a damage effect can steal life. Their damage goes through the pipeline as a skill's, and heals roll nothing
+- **Skills with mana, and items, in a fight.** Skills and items are data, in `Skills/` and `Items/`: a target (one foe, one ally or every foe) and a list of effects, from damage drawn from the attack or fixed and growing with the level, to a heal of a share of the most health or a fixed one; a damage effect can steal life, a share of the health its target really lost. Their damage goes through the pipeline as a skill's, and heals roll nothing
 - The command row is *Attack*, *Skills*, *Items*, *Defend* and *Flee*: focusing and meditating are the first entries of the list of skills. A list opens as a grid where the log is, and an order can be aimed at an ally, oneself included
 - A skill's mana is paid when its turn comes, and an item is spent then; two members cannot be given the last one. An item whose target went down before the turn is not used and not spent; a heal aimed at an ally who went down moves to the ally most hurt
 - Enemies use skills too, chosen by weights; each hit of an enemy's skill on a member is answered as an attack is
@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tools/GameData/`, which reads the game's files without the engine, for the simulator and the tests alike, and refuses a game with one file wrong saying everything that is
 - A test that requires every project to be in the solution, and an export to build only the game
 - A Balance Simulator section in `docs/CONVENTIONS.md`
+- A test that goes over every reference between the project's scenes and resources: the file is there, and the uid is that file's. Godot loads by the uid, so a wrong one loaded another file in silence. No two files may share one, either
 
 ### Changed
 
@@ -73,6 +74,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nothing heals the party in the Real world: its characters cannot have a skill that heals there, its starting inventory gives no item that does, and a fight there leaves out any such item. Enemies are not bound by it
 - Test dependencies bumped by Dependabot: `Microsoft.NET.Test.Sdk` 18.11.0 -> 18.13.0 and `xunit.runner.visualstudio` 4.0.1 -> 4.0.2
 - The readers the tests rebuild the game's `.tres` files with moved from the test classes to `tools/GameData/`. What the tests check is the same
+- The readers in `tools/GameData/` refuse a file with two `[resource]` sections, naming it, instead of stopping the program with an exception, and a group or a roster that names a file by the uid of another
+- The balance simulator takes 10,000,000 fights a row at most, refuses a range of levels that goes past the highest one without counting it out first, says what its margin of error means, and writes `>99.9%` or `<0.1%` for a share that only rounds to all or to nothing
+- Dependabot watches the test project and no longer `Game/`: it found the solution there and opened a second pull request for each update of the test packages
 - The docs, and a few comments, brought up to date where reviews found them behind: what `Autoloads/` holds, how `Main` starts a conversation, where a conversation can live (directly in `Dialogue/Conversations/`, the only folder `ConversationLoader` reads), and which test checks an enemy's id
 - Two tests made strict: the one on a stick's strength now fails if `DirectionResolver` stops clamping it, and the one on the roster's references fails on a character referenced without a uid instead of skipping it. A copy of the enemy id test in `GameFlagsTests`, which `EnemyDataTests` already covers whole, is gone
 - The experience a fight gives is told apart by its outcome like every other place, so a new outcome cannot give experience in silence, and `EncounterValues` asks every caller whether the group can be fled
@@ -81,6 +85,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - Combat v1: `Combat.cs`, `combat.tscn`, `CombatResolver` and `CombatResultText`, with their tests and the `ui.combat.hp` text
+- `PartyState.FullHeal`, which nothing in the game used any more: `HealEveryone` heals on entering a world
 
 ### Fixed
 
@@ -88,6 +93,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A gradual push of the stick still moved a menu two steps, holding an arrow key ran along it, and Space chose a command in a fight:** Godot's own focus navigation read the stick before the menu counted a press, took every repeat of an arrow, and pressed the focused button on Space. Menus now keep those events from it, so the stick, the arrows and WASD move one step per press and Space does nothing in a menu. The debug overlay navigates as before
 - A stick let go while the debug overlay was open stayed pushed for the menu behind it, so the first push after closing the overlay did nothing
 - Closing the status screen with two keys in the same frame logged an error
+- **Two presses of `confirm` in the same frame reopened the conversation they ended,** and its effects applied again: the second one passed through the dialogue box to the character in front of the player
 - The damage pipeline accepted a kind of action that does not exist whenever the attack missed; it now refuses one before any roll
 - **With the debug overlay open during a fight's fade out, the world ran behind it:** the end of the fight unpaused the tree, and the player could walk. A forced conversation that started with the overlay open was unpaused when it closed, too. Both stay paused now
 - **A fight with nobody standing left the game paused on a black screen.** It is refused before anything pauses, with an error in the log, and a combat screen that fails to start is freed instead of pausing the game behind it
