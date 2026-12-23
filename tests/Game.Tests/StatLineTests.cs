@@ -103,6 +103,25 @@ public class StatLineTests
 		Assert.Equal(29, StatLine.From(0, 0.29).At(101));
 	}
 
+	/// <summary>
+	/// A cast gives 0.3 for this one up to .NET 10, and the whole binary error from .NET 11
+	/// on, so it fails with a cast on either.
+	/// </summary>
+	[Fact]
+	public void From_KeepsEveryDigitTheNumberIsWrittenWith()
+	{
+		Assert.Equal(0.30000000000000004m, StatLine.From(0, 0.30000000000000004).Growth);
+	}
+
+	[Fact]
+	public void From_ANumberWrittenWithAnExponent_IsReadToo()
+	{
+		StatLine line = StatLine.From(0.00001, 1e-30);
+
+		Assert.Equal(0.00001m, line.Base);
+		Assert.Equal(0m, line.Growth);
+	}
+
 	[Fact]
 	public void From_KeepsEachNumberInItsOwnPlace()
 	{

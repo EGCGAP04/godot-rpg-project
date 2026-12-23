@@ -53,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The game, tests and balance simulator now target .NET 10, and CI installs the .NET 10 SDK
+- `StatLine` turns a resource's numbers into exact ones without relying on the runtime's own conversion, which .NET 11 changed
 - Enemies have the seven base stats, fixed, with no level and no growth, instead of a health and an attack
 - **A member who goes down leaves the fight with 1 health point and 1 mana point,** or no mana if they have none, and gets no experience from it. Only the members standing at the end of a fight won receive its experience, whole
 - **Health and mana last from one fight to the next,** and come back in full on entering a world, for every character of the roster there, in the party or not. Nothing heals after a fight any more, a win or a flight included. Starting a run does not heal either, so what a debug preset sets stands

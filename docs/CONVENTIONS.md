@@ -719,7 +719,7 @@ stat = floor(base + growth * (level - 1))
 
 So what a character keeps is a level, and changing a character's numbers changes every level of that character at once, saved games included. `CharacterValues.StatsAt(world, level)` returns the `BaseStats` the formulas read.
 
-- **Growth may be a fraction,** and the two numbers are `decimal`, not `double`, because the result is rounded down. A growth of 0.29 over 100 levels is 28.999999999999996 in `double`, which rounds to 28 and not 29. Godot exports `double`; `StatLine.From` is the one place where they become `decimal`.
+- **Growth may be a fraction,** and the two numbers are `decimal`, not `double`, because the result is rounded down. A growth of 0.29 over 100 levels is 28.999999999999996 in `double`, which rounds to 28 and not 29. Godot exports `double`; `StatLine.From` is the one place where they become `decimal`, through the number's text and not a cast, whose rounding changed in .NET 11.
 - **The rule is the same in the three worlds.** In the Real world the level is the character's age, `RealAge`, so `base` is the stat at the age of 1. `StartingLevel(world)` is the age there and 1 in the other two.
 - **Neither number may be negative,** and a level below 1 is refused. A line of 0 and 0 is a stat the character does not have.
 - **A character needs health points where they start:** 1 or more in each world at its starting level, or `CharacterValues` refuses them.

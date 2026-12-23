@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 
 /// <summary>
 /// How one stat grows with the level: a straight line, worth <see cref="Base"/> at
@@ -32,10 +33,15 @@ public readonly record struct StatLine
 
 	/// <summary>
 	/// A line from the two numbers as a resource holds them. Godot exports
-	/// <c>double</c>, and this is the one place where they become <c>decimal</c>: the
-	/// conversion keeps 15 significant digits, so the 0.29 typed in the Inspector is
-	/// exactly 0.29 here, without the error its binary form carries.
+	/// <c>double</c>, and this is the one place where they become <c>decimal</c>, so the
+	/// 0.29 typed in the Inspector is exactly 0.29 here, without the error its binary form
+	/// carries.
 	/// </summary>
+	/// <remarks>
+	/// It goes through the number's text, the shortest that reads back as the same
+	/// <c>double</c>, and not through a cast: what a cast rounds depends on the version of
+	/// .NET, and since .NET 11 it keeps the binary error (0.28999999999999998…).
+	/// </remarks>
 	public static StatLine From(double baseValue, double growth) =>
 		new(Exact(baseValue, nameof(baseValue)), Exact(growth, nameof(growth)));
 
@@ -44,7 +50,7 @@ public readonly record struct StatLine
 		if (!double.IsFinite(value) || Math.Abs(value) > int.MaxValue)
 			throw new ArgumentOutOfRangeException(name, value, "A stat's base and growth must be numbers a base stat can hold.");
 
-		return (decimal)value;
+		return decimal.Parse(value.ToString(CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
 	}
 
 	/// <summary>The stat at level 1.</summary>
