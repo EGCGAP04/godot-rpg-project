@@ -69,7 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The README's *License* section says what the new license allows and how to ask for commercial permission, and a new *Contributing* note says under which terms a contribution is accepted
 - In English, a combatant who goes down is now *knocked out*; the Spanish keeps *cae*
 - Nothing heals the party in the Real world: its characters cannot have a skill that heals there, its starting inventory gives no item that does, and a fight there leaves out any such item. Enemies are not bound by it
-- Test dependencies bumped by Dependabot: `Microsoft.NET.Test.Sdk` 18.11.0 -> 18.12.0 and `xunit.runner.visualstudio` 4.0.1 -> 4.0.2
+- Test dependencies bumped by Dependabot: `Microsoft.NET.Test.Sdk` 18.11.0 -> 18.13.0 and `xunit.runner.visualstudio` 4.0.1 -> 4.0.2
 - The readers the tests rebuild the game's `.tres` files with moved from the test classes to `tools/GameData/`. What the tests check is the same
 - The docs, and a few comments, brought up to date where reviews found them behind: what `Autoloads/` holds, how `Main` starts a conversation, where a conversation can live (directly in `Dialogue/Conversations/`, the only folder `ConversationLoader` reads), and which test checks an enemy's id
 - Two tests made strict: the one on a stick's strength now fails if `DirectionResolver` stops clamping it, and the one on the roster's references fails on a character referenced without a uid instead of skipping it. A copy of the enemy id test in `GameFlagsTests`, which `EnemyDataTests` already covers whole, is gone
