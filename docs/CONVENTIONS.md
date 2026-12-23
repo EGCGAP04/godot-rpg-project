@@ -33,13 +33,13 @@ Game/ (res://)
 
 `Shared/` holds anything that doesn't belong to a single feature. `Autoloads/` is kept separate since it's infrastructure, not a feature.
 
-Unit tests are the one piece of C# that lives **outside** `Game/`, in `tests/Game.Tests/` at the repository root. See [Engine-Free Game Logic](#engine-free-game-logic) for why.
+Two pieces of C# live **outside** `Game/`, at the repository root: the unit tests, in `tests/Game.Tests/`, and the tools that run the game's rules without the game, in `tools/`. See [Engine-Free Game Logic](#engine-free-game-logic) for why, and [Balance Simulator](#balance-simulator) for the first tool.
 
 ## Code Formatting
 
 `.editorconfig` at the repository root is the single source of truth for whitespace: UTF-8, LF line endings, a final newline, no trailing whitespace, and **tabs** for `.cs` files, matching what Godot's own C# script templates emit. The JSON data files use tabs too, though for them the rule only guides the editor: `dotnet format` checks C# alone.
 
-These are enforced, not merely documented: CI runs `dotnet format --verify-no-changes` over the solution and fails the `build` check on any file that does not match. The check covers both projects, `Game/` and `tests/Game.Tests/`. Run it locally before pushing:
+These are enforced, not merely documented: CI runs `dotnet format --verify-no-changes` over the solution and fails the `build` check on any file that does not match. The check covers every project of the solution: `Game/`, `tests/Game.Tests/` and `tools/BalanceSimulator/`, with the sources they share in `tools/GameData/`. Run it locally before pushing:
 
 ```bash
 cd Game && dotnet format "Godot RPG Project.sln" --verify-no-changes
@@ -621,11 +621,11 @@ It does **not** use a `ProjectReference` to the Godot project. Instead it compil
 
 Referencing the Godot project would pull its source generators into the test assembly, where they fail with `CS8785` because `GodotProjectDir` is not set outside a Godot build. Compiling the source directly also turns this whole convention into a compiler check: a `using Godot;` added to one of these files breaks the test project immediately, instead of waiting for someone to notice it in review.
 
-**Every new engine-free class that gets tests needs its own `<Compile Include>` line** in `tests/Game.Tests/Game.Tests.csproj`. That is the deliberate trade: one line per class, in exchange for a test suite that never starts the engine.
+**Every new engine-free class that gets tests needs its own `<Compile Include>` line** in `tests/Game.Tests/Game.Tests.csproj`. That is the deliberate trade: one line per class, in exchange for a test suite that never starts the engine. The classes of `tools/` need none: the test project takes both folders whole.
 
-Even though it sits outside `Game/`, the test project **is** listed in `Game/Godot RPG Project.sln`. Without it, VS Code's C# Dev Kit treats it as a project no solution covers and generates its own solution under `workspaceStorage`, which on Linux writes a broken path for `Godot RPG Project.csproj` and fails every restore in the editor. One solution covering both projects avoids that, and lets CI restore, build and test from a single `.sln` path. Godot does not rewrite the file when it already exists, so the entry survives opening the editor (verified).
+Even though it sits outside `Game/`, the test project **is** listed in `Game/Godot RPG Project.sln`. Without it, VS Code's C# Dev Kit treats it as a project no solution covers and generates its own solution under `workspaceStorage`, which on Linux writes a broken path for `Godot RPG Project.csproj` and fails every restore in the editor. One solution covering every project avoids that, and lets CI restore, build and test from a single `.sln` path. Godot does not rewrite the file when it already exists, so the entry survives opening the editor (verified).
 
-The test project is deliberately mapped to `ActiveCfg` **without** a matching `Build.0` under `ExportDebug` and `ExportRelease`, so exporting the game does not compile the tests — a failing test should never be able to block an export.
+The test project is deliberately mapped to `ActiveCfg` **without** a matching `Build.0` under `ExportDebug` and `ExportRelease`, so exporting the game does not compile the tests — a failing test should never be able to block an export. The same goes for every project in `tools/`. `SolutionTests` reads the file and requires it: every project of the repository listed, all of them built in `Debug`, and only the game in an export.
 
 The file is stored in the format VS Code's C# Dev Kit writes (a newline after the BOM, indented configuration entries, a `SolutionProperties` section). The Dev Kit rewrites the solution into that shape whenever it loads it, so storing anything else means the editor produces a diff nobody asked for. Godot does not rewrite the file at all, so this format is stable for both tools.
 
@@ -692,7 +692,7 @@ Every number in the *Limits* column, the two bases (150 and 50) and the four `K`
 
 - **`StatTuning`'s defaults are zero,** like every resource's (see *Stats as Resources*). No tuning value may be 0, so a value missing from the file is refused by `ToValues()` and never reaches a formula.
 - **`StatTuningTests` reads the file as text** and requires it to write every value the resource exports, nothing else, and values `StatTuningValues` accepts. It reads the list of exports from `StatTuning.cs`, so a new one without its line in the file fails.
-- **A new tuning number** needs four things: its export in `StatTuning`, its parameter in `StatTuningValues` with its check, its line in the file, and its name in `StatTuningTests`.
+- **A new tuning number** needs four things: its export in `StatTuning`, its parameter in `StatTuningValues` with its check, its line in the file, and its name and its place in `tools/GameData/TuningReader.cs`, which the tests and the [Balance Simulator](#balance-simulator) read the file with. `TuningReaderTests` requires each number to reach its own parameter.
 - **The formulas' own tests do not read the file.** They use `TestTuning`, with the design's numbers and round `K`s, so that tuning the game does not break them.
 - **`ToValues()` cannot be unit-tested,** since `StatTuning` is a Godot type. That it hands each value to its own parameter was checked with a headless run; check it again when a value is added.
 
@@ -1050,3 +1050,77 @@ Defending, focusing, meditating and heals roll nothing. Besides the pipeline's o
 - **Every fight uses a random seed,** printed when it starts, unless the debug tooling fixed one with `--seed` or a preset's `seed` (#107): then every fight uses it, and the log says *(fixed)*.
 - **It tells the debug tooling when it has started and when it goes** (`DebugTools.SetFightInProgress`), so the overlay locks what the fight holds a copy of (see [The overlay](#the-overlay)).
 - **Run on its own,** `combat_screen.tscn` fights `demo_patrol`, or the group `--fight` names, in the world the game starts in. That fallback applies only when the screen is the scene's root; added anywhere else without a group, it throws.
+
+## Balance Simulator
+
+`tools/BalanceSimulator/` runs the combat core thousands of times, without Godot, and reports what happened: who wins, in how many rounds, what the winners have left and where the damage goes. It exists to see whether the numbers give reasonable fights before anyone plays them.
+
+**It only reports.** It changes no file of the game, and choosing the numbers stays a person's decision. Nothing passes or fails on a share of wins, in CI or in a test: CI builds the tool, tests it and checks its format, and never runs it.
+
+```bash
+# Every group, in the Fantasy world, at levels 1 to 3: the protagonist alone, and a full party
+dotnet run -c Release --project tools/BalanceSimulator
+
+# One group, with one party, over more levels, into a file
+dotnet run -c Release --project tools/BalanceSimulator -- --fight demo_wall --party demo_hero,demo_friend --levels 1-6 > report.md
+
+# One fight, with its log
+dotnet run -c Release --project tools/BalanceSimulator -- --fight demo_wall --party demo_hero,demo_friend,demo_newcomer --levels 1 --strategy sensible --seed 760389092
+```
+
+`-c Release` is right here: the solution has no such configuration, but the project does, and it takes about two thirds of the time. The first command is 540,000 fights, some 15 seconds.
+
+| Argument | What it is | If left out |
+|---|---|---|
+| `--fight` | The id of a group of enemies | Every group |
+| `--world` | `real`, `fantasy` or `nightmare` | `fantasy` |
+| `--party` | The members' ids with commas, the protagonist first | Two parties: the protagonist alone, and the first four of the roster |
+| `--levels` | One level, or a range such as `1-6`. Not in the Real world, where a level is an age | `1-3` |
+| `--strategy` | `attack`, `sensible` or `random` | The three |
+| `--fights` | The fights of each row | 10000 |
+| `--max-rounds` | The rounds a fight is given before it is cut short | 200 |
+| `--run-seed` | The seed every fight's seed is drawn from | 1 |
+| `--seed` | The seed of one fight, as in the game. Runs that fight alone and shows its log; `--fight`, `--party`, one level and `--strategy` have to say which | A report is run |
+
+The arguments are strict, as the debug tooling's are: one that is unknown, repeated, without a value or out of range stops the program with exit code 1, before any fight, with the reason on the standard error.
+
+### What is fought
+
+- **A case is a group, a world, the members and one level for all of them** (`FightCase`). It is put together with the game's own classes: `PartyState`, `PartyEdits.WithLevel`, `HealEveryone` as on entering a world, the world's starting inventory and `CombatLineup`. So a rule that changes there changes here.
+- **Fights are not chained.** Each one starts from the same party at full, with the same items.
+- **Every enemy attack is answered with its whole damage,** because nobody dodges.
+- **A fight still going after `--max-rounds` is cut,** and counts as a timeout, neither won nor lost. Nothing in the rules keeps two sides that heal faster than they hurt from fighting for ever.
+
+### The strategies
+
+Someone has to play the party's side. A strategy (`IPartyStrategy`) stands where the combat screen's menu stands in the game, and the runner refuses whatever the menu would not offer.
+
+- **`attack`:** everyone attacks the first enemy standing.
+- **`sensible`:** each member, in the party's order, heals the most hurt of those below 45% of their most health whom nobody is healing yet this round, with a skill if they can pay for one and if not with an item; and otherwise uses whatever does the most base damage in all, counting its hits and its targets, the cheapest on a tie. It aims like `attack`, so what tells the two apart is what they do and never whom they do it to. **It never defends, focuses, meditates or flees, so it is a floor for someone who plays well, not a ceiling.**
+- **`random`:** walks the game's own menu (`OrderEntry`) and picks any of what can be chosen at each step, each as likely. It never flees.
+
+The distance between them is what says something about a fight. `attack` close to `sensible`: the fight asks for no decision. `attack` far below `sensible`: skills and items matter. `random` close to `sensible`: it hardly matters what one does.
+
+### Reading the report
+
+It is Markdown, in English: one table with the wins of each strategy, and then a section for each group and party.
+
+- **Won** is over every fight, those cut short included. **Rounds** is over the fights that ended. **HP left, Items left and Knocked out** are over the fights won, as the party really leaves them (`CombatAftermath`): whoever was knocked out leaves with 1 HP. A dash is an average over no fights.
+- **The second table** says where each side's hits were decided, attacks and skills together: the accuracy failed, they were evaded, or they landed, critical or plain. Its damage is per fight, and counts what a blow did past the target's last health point.
+- **What it does not say:** how much armor and defending took off, nor whether a hit fell to the minimum damage. `AttackResult` does not carry them, and the core's contract is not enlarged for a report. The overlay's party panel shows the armor's reduction, which is the same in every fight.
+- **Fights to look at** points, for each row, at the first fight that did not end as most of them, the longest, and the first timeout, each with the arguments that run it again.
+
+### Seeds
+
+- **The dice are the game's,** one `SeededCombatRandom` per fight, whose seed is drawn from the run's. Not consecutive ones: the first rolls of neighbouring seeds come out related (measured, a correlation of −0.50).
+- **Every row fights the same seeds,** and the run's is 1 unless told otherwise. So two reports with the same arguments differ only if a number of the game changed between them.
+- **`random` rolls dice of its own,** from a seed worked out from the fight's with a fixed mix (`FightSeeds.ForStrategy`). With the fight's own seed it would get the very rolls the fight makes. One seed still repeats the whole fight.
+- **The game plays the same fight from the same seed,** with `--fight` and `--seed` after `--` (see [Presets](#presets)), as long as the party is the same and is given the same orders. Measured: four fights of `attack` on the real combat screen gave the simulator's log line by line.
+
+### Where it lives, and adding to it
+
+- **`tools/GameData/` reads the game's files without the engine,** and the tests and the simulator share it: the readers of each kind of `.tres`, `GameText` for the translation tables, and `LoadedGame`, which reads everything a fight needs and refuses the game if one file is wrong, saying every problem. It is a folder of sources and not a library. A library would bring its own copy of `CharacterValues` and the rest, and to the compiler those would be other types than the ones the tests compile. It names nothing of whoever uses it.
+- **`tools/BalanceSimulator/` compiles the engine-free sources it needs,** like the test project and for the same reasons, with a list of its own in `BalanceSimulator.csproj`. **A new engine-free class that a fight uses needs its line there too;** without it the build fails.
+- **A new property of a resource** goes into its reader as well: the tests compare each reader's list of properties with the resource's `[Export]`s. The number then has to reach its own parameter there, as in the resource's `ToValues()`.
+- **A new order, or a new kind of target,** has to be taught to `SensibleStrategy` if it should use it. `random` finds it by itself, through the menu.
+- **`Program.cs` is only the console.** Everything else is `BalanceCommand` and below, which the tests run from the arguments to the text.

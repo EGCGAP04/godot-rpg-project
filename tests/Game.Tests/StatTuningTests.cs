@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Xunit;
@@ -28,18 +27,6 @@ namespace GodotRPGProject.Tests;
 /// </remarks>
 public class StatTuningTests
 {
-	private static readonly string[] ExpectedProperties =
-	{
-		"ArmorKAttack", "ArmorKSkill", "ArmorReductionCapAttack", "ArmorReductionCapSkill",
-		"LuckKAttack", "LuckKSkill", "CriticalChanceCapAttack", "CriticalChanceCapSkill",
-		"HitChanceFloor",
-		"CriticalDamageBase", "CriticalDamageCapAttack", "CriticalDamageCapSkill",
-		"EvasionCap",
-		"EscapeBase", "EscapeFloor", "EscapeCap",
-		"FantasyExperienceBase", "FantasyExperienceExponent", "FantasyHighestLevel",
-		"NightmareExperienceBase", "NightmareExperienceExponent", "NightmareHighestLevel"
-	};
-
 	private static string ResourceSource => ProjectFiles.ReadText("Stats", "StatTuning.cs");
 
 	private static string TuningFile => ProjectFiles.ReadText("Stats", "stat_tuning.tres");
@@ -50,26 +37,12 @@ public class StatTuningTests
 			.Select(match => match.Groups[1].Value)
 			.ToArray();
 
-	/// <summary>The <c>Name = number</c> lines of a <c>.tres</c>, after its <c>[resource]</c> heading.</summary>
-	public static Dictionary<string, double> WrittenValues(string file)
-	{
-		int start = file.IndexOf("[resource]", StringComparison.Ordinal);
-		Assert.True(start >= 0, "The file has no [resource] section.");
-
-		var values = new Dictionary<string, double>();
-
-		foreach (Match match in Regex.Matches(file[start..], @"^(\w+) = (-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)$", RegexOptions.Multiline))
-			values.Add(match.Groups[1].Value, double.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture));
-
-		return values;
-	}
-
 	[Fact]
 	public void TheResource_ExportsTheValuesThisTestKnows()
 	{
 		// When this fails, a property was added to or removed from StatTuning: update the
-		// list above, StatTuningValues and the file together.
-		Assert.Equal(ExpectedProperties, ExportedProperties(ResourceSource));
+		// reader's list, StatTuningValues and the file together.
+		Assert.Equal(TuningReader.StatProperties, ExportedProperties(ResourceSource));
 	}
 
 	[Fact]
@@ -82,10 +55,10 @@ public class StatTuningTests
 	[Fact]
 	public void TheFile_WritesEveryValue_AndNothingElse()
 	{
-		Dictionary<string, double> written = WrittenValues(TuningFile);
+		Dictionary<string, double> written = TuningReader.WrittenValues(TuningFile);
 
-		string[] missing = ExpectedProperties.Where(name => !written.ContainsKey(name)).ToArray();
-		string[] unknown = written.Keys.Where(name => !ExpectedProperties.Contains(name)).ToArray();
+		string[] missing = TuningReader.StatProperties.Where(name => !written.ContainsKey(name)).ToArray();
+		string[] unknown = written.Keys.Where(name => !TuningReader.StatProperties.Contains(name)).ToArray();
 
 		Assert.True(missing.Length == 0, $"stat_tuning.tres does not write: {string.Join(", ", missing)}. A value equal to the resource's default, 0, is left out by the editor.");
 		Assert.True(unknown.Length == 0, $"stat_tuning.tres writes values the resource does not have: {string.Join(", ", unknown)}.");
@@ -94,20 +67,9 @@ public class StatTuningTests
 	[Fact]
 	public void TheFilesValues_MakeATuningTheFormulasAccept()
 	{
-		Dictionary<string, double> v = WrittenValues(TuningFile);
+		(StatTuningValues tuning, _, List<string> problems) = TuningReader.ReadStats(TuningFile);
 
-		var tuning = new StatTuningValues(
-			armorK: new ByAction(v["ArmorKAttack"], v["ArmorKSkill"]),
-			armorReductionCap: new ByAction(v["ArmorReductionCapAttack"], v["ArmorReductionCapSkill"]),
-			luckK: new ByAction(v["LuckKAttack"], v["LuckKSkill"]),
-			criticalChanceCap: new ByAction(v["CriticalChanceCapAttack"], v["CriticalChanceCapSkill"]),
-			hitChanceFloor: v["HitChanceFloor"],
-			criticalDamageBase: v["CriticalDamageBase"],
-			criticalDamageCap: new ByAction(v["CriticalDamageCapAttack"], v["CriticalDamageCapSkill"]),
-			evasionCap: v["EvasionCap"],
-			escapeBase: v["EscapeBase"],
-			escapeFloor: v["EscapeFloor"],
-			escapeCap: v["EscapeCap"]);
+		Assert.Empty(problems);
 
 		// The formulas work with it: one result, so a tuning that builds but breaks them fails here.
 		double reduction = new StatFormulas(tuning).ArmorReduction(TestTuning.Stats(armor: 50), ActionKind.Attack);
@@ -117,23 +79,13 @@ public class StatTuningTests
 	[Fact]
 	public void TheFilesValues_MakeExperienceCurvesThatCanBeBuilt()
 	{
-		Dictionary<string, double> v = WrittenValues(TuningFile);
+		(_, ExperienceCurves curves, List<string> problems) = TuningReader.ReadStats(TuningFile);
 
-		var curves = new ExperienceCurves(
-			fantasy: new ExperienceCurve(v["FantasyExperienceBase"], v["FantasyExperienceExponent"], WholeNumber(v, "FantasyHighestLevel")),
-			nightmare: new ExperienceCurve(v["NightmareExperienceBase"], v["NightmareExperienceExponent"], WholeNumber(v, "NightmareHighestLevel")));
+		Assert.Empty(problems);
 
 		// The curves work: an award large enough for the first level reaches the second.
 		foreach (ExperienceCurve curve in new[] { curves.Fantasy, curves.Nightmare })
 			Assert.Equal(new LevelProgress(2, 0), curve.Add(new LevelProgress(1, 0), curve.ToNextLevel(1)));
-	}
-
-	private static int WholeNumber(Dictionary<string, double> values, string name)
-	{
-		double value = values[name];
-		Assert.True(value == Math.Floor(value), $"stat_tuning.tres writes {name} as {value}, and it is a whole number.");
-
-		return (int)value;
 	}
 
 	[Fact]
@@ -146,7 +98,7 @@ public class StatTuningTests
 
 		Assert.Equal(new[] { "First", "Second", "Whole" }, ExportedProperties(source));
 
-		Dictionary<string, double> written = WrittenValues(file);
+		Dictionary<string, double> written = TuningReader.WrittenValues(file);
 		Assert.Equal(new[] { "First", "Second", "Third" }, written.Keys.ToArray());
 		Assert.Equal(100, written["First"]);
 		Assert.Equal(2.5, written["Second"]);

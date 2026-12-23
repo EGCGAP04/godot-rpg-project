@@ -1,0 +1,81 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>GodotRPGProject.BalanceSimulator</RootNamespace>
+  </PropertyGroup>
+
+  <!--
+    The game's rules, compiled straight into the simulator as they are into the tests, and
+    for the same reasons: a ProjectReference to the Godot project drags its source
+    generators in, which fail outside a Godot build, and a stray `using Godot;` in one of
+    these files breaks this project too. Only what a fight needs is listed, so a class the
+    combat core gains and this list lacks is a build error here, not a surprise.
+  -->
+  <ItemGroup>
+    <Compile Include="..\..\Game\Combat\ICombatRandom.cs" Link="GameLogic\ICombatRandom.cs" />
+    <Compile Include="..\..\Game\Combat\SeededCombatRandom.cs" Link="GameLogic\SeededCombatRandom.cs" />
+    <Compile Include="..\..\Game\Combat\CombatTuningValues.cs" Link="GameLogic\CombatTuningValues.cs" />
+    <Compile Include="..\..\Game\Combat\AttackResult.cs" Link="GameLogic\AttackResult.cs" />
+    <Compile Include="..\..\Game\Combat\DamagePipeline.cs" Link="GameLogic\DamagePipeline.cs" />
+    <Compile Include="..\..\Game\Combat\EffectAmounts.cs" Link="GameLogic\EffectAmounts.cs" />
+    <Compile Include="..\..\Game\Combat\CombatantId.cs" Link="GameLogic\CombatantId.cs" />
+    <Compile Include="..\..\Game\Combat\CombatantSetup.cs" Link="GameLogic\CombatantSetup.cs" />
+    <Compile Include="..\..\Game\Combat\Combatant.cs" Link="GameLogic\Combatant.cs" />
+    <Compile Include="..\..\Game\Combat\TurnOrder.cs" Link="GameLogic\TurnOrder.cs" />
+    <Compile Include="..\..\Game\Combat\CombatOrder.cs" Link="GameLogic\CombatOrder.cs" />
+    <Compile Include="..\..\Game\Combat\CombatEvent.cs" Link="GameLogic\CombatEvent.cs" />
+    <Compile Include="..\..\Game\Combat\CarriedItem.cs" Link="GameLogic\CarriedItem.cs" />
+    <Compile Include="..\..\Game\Combat\CombatRunner.cs" Link="GameLogic\CombatRunner.cs" />
+    <Compile Include="..\..\Game\Combat\CombatLineup.cs" Link="GameLogic\CombatLineup.cs" />
+    <Compile Include="..\..\Game\Combat\CombatAftermath.cs" Link="GameLogic\CombatAftermath.cs" />
+    <Compile Include="..\..\Game\Combat\CombatantNames.cs" Link="GameLogic\CombatantNames.cs" />
+    <Compile Include="..\..\Game\Combat\CombatLog.cs" Link="GameLogic\CombatLog.cs" />
+    <Compile Include="..\..\Game\Combat\OrderEntry.cs" Link="GameLogic\OrderEntry.cs" />
+    <Compile Include="..\..\Game\Stats\ActionKind.cs" Link="GameLogic\ActionKind.cs" />
+    <Compile Include="..\..\Game\Stats\BaseStats.cs" Link="GameLogic\BaseStats.cs" />
+    <Compile Include="..\..\Game\Stats\DiminishingReturns.cs" Link="GameLogic\DiminishingReturns.cs" />
+    <Compile Include="..\..\Game\Stats\ByAction.cs" Link="GameLogic\ByAction.cs" />
+    <Compile Include="..\..\Game\Stats\StatTuningValues.cs" Link="GameLogic\StatTuningValues.cs" />
+    <Compile Include="..\..\Game\Stats\StatFormulas.cs" Link="GameLogic\StatFormulas.cs" />
+    <Compile Include="..\..\Game\Stats\StatLine.cs" Link="GameLogic\StatLine.cs" />
+    <Compile Include="..\..\Game\Stats\StatGrowthValues.cs" Link="GameLogic\StatGrowthValues.cs" />
+    <Compile Include="..\..\Game\Stats\LevelProgress.cs" Link="GameLogic\LevelProgress.cs" />
+    <Compile Include="..\..\Game\Stats\ExperienceCurve.cs" Link="GameLogic\ExperienceCurve.cs" />
+    <Compile Include="..\..\Game\Stats\ExperienceCurves.cs" Link="GameLogic\ExperienceCurves.cs" />
+    <Compile Include="..\..\Game\Skills\EffectKind.cs" Link="GameLogic\EffectKind.cs" />
+    <Compile Include="..\..\Game\Skills\SkillTarget.cs" Link="GameLogic\SkillTarget.cs" />
+    <Compile Include="..\..\Game\Skills\EffectValues.cs" Link="GameLogic\EffectValues.cs" />
+    <Compile Include="..\..\Game\Skills\SkillValues.cs" Link="GameLogic\SkillValues.cs" />
+    <Compile Include="..\..\Game\Items\ItemValues.cs" Link="GameLogic\ItemValues.cs" />
+    <Compile Include="..\..\Game\Items\ItemCatalogueValues.cs" Link="GameLogic\ItemCatalogueValues.cs" />
+    <Compile Include="..\..\Game\Items\InventorySnapshot.cs" Link="GameLogic\InventorySnapshot.cs" />
+    <Compile Include="..\..\Game\Items\InventoryState.cs" Link="GameLogic\InventoryState.cs" />
+    <Compile Include="..\..\Game\Enemy\EnemySkillValues.cs" Link="GameLogic\EnemySkillValues.cs" />
+    <Compile Include="..\..\Game\Enemy\EnemyValues.cs" Link="GameLogic\EnemyValues.cs" />
+    <Compile Include="..\..\Game\Enemy\EncounterValues.cs" Link="GameLogic\EncounterValues.cs" />
+    <Compile Include="..\..\Game\Characters\CharacterValues.cs" Link="GameLogic\CharacterValues.cs" />
+    <Compile Include="..\..\Game\Characters\CharacterRosterValues.cs" Link="GameLogic\CharacterRosterValues.cs" />
+    <Compile Include="..\..\Game\Party\CharacterProgress.cs" Link="GameLogic\CharacterProgress.cs" />
+    <Compile Include="..\..\Game\Party\ExperienceAward.cs" Link="GameLogic\ExperienceAward.cs" />
+    <Compile Include="..\..\Game\Party\PartyState.cs" Link="GameLogic\PartyState.cs" />
+    <Compile Include="..\..\Game\Party\PartySnapshot.cs" Link="GameLogic\PartySnapshot.cs" />
+    <Compile Include="..\..\Game\World\World.cs" Link="GameLogic\World.cs" />
+    <Compile Include="..\..\Game\Dialogue\IPartyStore.cs" Link="GameLogic\IPartyStore.cs" />
+    <Compile Include="..\..\Game\Dialogue\DialogueNames.cs" Link="GameLogic\DialogueNames.cs" />
+    <Compile Include="..\..\Game\Decisions\CombatRecord.cs" Link="GameLogic\CombatRecord.cs" />
+    <Compile Include="..\..\Game\Debug\PartyEdits.cs" Link="GameLogic\PartyEdits.cs" />
+    <Compile Include="..\..\Game\Shared\Scripts\DataFileException.cs" Link="GameLogic\DataFileException.cs" />
+    <Compile Include="..\..\Game\Localization\TranslationTable.cs" Link="GameLogic\TranslationTable.cs" />
+    <Compile Include="..\..\Game\Localization\TranslationTableReader.cs" Link="GameLogic\TranslationTableReader.cs" />
+    <Compile Include="..\..\Game\Localization\TextTemplate.cs" Link="GameLogic\TextTemplate.cs" />
+  </ItemGroup>
+
+  <!-- The readers of the game's .tres files, shared with the tests. -->
+  <ItemGroup>
+    <Compile Include="..\GameData\*.cs" LinkBase="GameData" />
+    <Using Include="GodotRPGProject.GameData" />
+  </ItemGroup>
+
+</Project>

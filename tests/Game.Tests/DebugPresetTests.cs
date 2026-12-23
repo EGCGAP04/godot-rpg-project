@@ -60,14 +60,14 @@ public class DebugPresetTests
 		FlagCatalogue catalogue = FlagCatalogue.Read(ProjectFiles.ReadText("Decisions", "flags.json"));
 		var party = new PartyState(CharacterRosterTests.GameRosterValues(), TestRoster.Curves());
 		var inventory = new InventoryState(ItemDataTests.GameCatalogue(), ItemDataTests.GameStarting());
-		HashSet<string> groups = EncounterDataTests.EncounterFiles().Keys.ToHashSet();
+		HashSet<string> groups = EncounterReader.Files().Keys.ToHashSet();
 
 		DebugPreset preset = DebugPreset.Read(name, json);
 
 		if (world != null)
 			preset = preset.Then(new DebugPreset(world, null, Array.Empty<PresetEffect>()));
 
-		problems.AddRange(preset.Validate(catalogue, party.Roster, inventory.Catalogue, id => groups.Contains($"{EncounterDataTests.Folder}{id}.tres")));
+		problems.AddRange(preset.Validate(catalogue, party.Roster, inventory.Catalogue, id => groups.Contains($"{EncounterReader.Folder}{id}.tres")));
 
 		if (problems.Count > 0)
 			return problems;

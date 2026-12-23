@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Xunit;
 
 namespace GodotRPGProject.Tests;
@@ -16,9 +14,9 @@ namespace GodotRPGProject.Tests;
 /// <remarks>
 /// <para>
 /// <c>CharacterData</c> and <c>StatGrowth</c> are Godot types and cannot be loaded here,
-/// so each file is rebuilt as the <see cref="CharacterValues"/> it stands for, through
-/// the same checks the game applies. A stat missing from a file is 0, as in the game:
-/// the editor leaves out every value equal to its default.
+/// so <see cref="CharacterReader"/> rebuilds each file as the <see cref="CharacterValues"/>
+/// it stands for, through the same checks the game applies. A stat missing from a file is
+/// 0, as in the game: the editor leaves out every value equal to its default.
 /// </para>
 /// <para>
 /// A name Godot does not know is the mistake a file can hide: it ignores the line, and
@@ -29,180 +27,29 @@ namespace GodotRPGProject.Tests;
 /// </remarks>
 public class CharacterDataTests
 {
-	private static readonly string[] ExpectedGrowthProperties =
-	{
-		"HealthPointsBase", "HealthPointsGrowth",
-		"AttackDamageBase", "AttackDamageGrowth",
-		"ArmorBase", "ArmorGrowth",
-		"ManaPointsBase", "ManaPointsGrowth",
-		"AgilityBase", "AgilityGrowth",
-		"LuckBase", "LuckGrowth",
-		"HitRateBase", "HitRateGrowth"
-	};
-
-	private static readonly string[] Worlds = { "Real", "Fantasy", "Nightmare" };
-
-	private static readonly string[] ExpectedProperties =
-		{ "Id", "NameKey", "RealAge", "Real", "Fantasy", "Nightmare", "RealSkills", "FantasySkills", "NightmareSkills" };
-
-	/// <summary>One <c>[heading]</c> of a <c>.tres</c> with the <c>name = value</c> lines under it.</summary>
-	public sealed record Section(string Kind, IReadOnlyDictionary<string, string> Attributes, IReadOnlyDictionary<string, string> Values);
-
-	/// <summary>The sections of a <c>.tres</c>, in the order the file writes them.</summary>
-	public static List<Section> Sections(string text)
-	{
-		var sections = new List<Section>();
-		Dictionary<string, string> values = null;
-
-		foreach (string line in text.Split('\n').Select(line => line.TrimEnd('\r')))
-		{
-			Match heading = Regex.Match(line, @"^\[(\w+)(.*)\]$");
-
-			if (heading.Success)
-			{
-				values = new Dictionary<string, string>();
-				Dictionary<string, string> attributes = Regex.Matches(heading.Groups[2].Value, "(\\w+)=\"([^\"]*)\"")
-					.ToDictionary(match => match.Groups[1].Value, match => match.Groups[2].Value);
-				sections.Add(new Section(heading.Groups[1].Value, attributes, values));
-				continue;
-			}
-
-			Match value = Regex.Match(line, @"^([\w/]+) = (.*)$");
-
-			if (value.Success && values != null)
-				values.Add(value.Groups[1].Value, value.Groups[2].Value);
-		}
-
-		return sections;
-	}
-
 	/// <summary>The character a file stands for, with the game's skill files, or the reasons it is not one.</summary>
-	public static (CharacterValues Character, List<string> Problems) Read(string text) => Read(text, SkillDataTests.SkillFiles());
-
-	/// <summary>The character a file stands for, or the reasons it is not one.</summary>
-	/// <param name="skillFiles">The skill files its lists may name, by their path under <c>Game/</c>.</param>
-	public static (CharacterValues Character, List<string> Problems) Read(string text, IReadOnlyDictionary<string, string> skillFiles)
-	{
-		var problems = new List<string>();
-		List<Section> sections = Sections(text);
-		Section resource = sections.SingleOrDefault(section => section.Kind == "resource");
-
-		if (resource == null)
-			return (null, new List<string> { "no [resource] section." });
-
-		foreach (string name in resource.Values.Keys.Where(key => key != "script" && !key.StartsWith("metadata/", StringComparison.Ordinal)))
-		{
-			if (!ExpectedProperties.Contains(name))
-				problems.Add($"it writes '{name}', which CharacterData does not have.");
-		}
-
-		var skills = Worlds.ToDictionary(
-			world => world,
-			world => SkillDataTests.ReadSkillList(sections, resource.Values.GetValueOrDefault($"{world}Skills"), skillFiles, $"the {world} world's skills", problems));
-
-		string growthScript = sections
-			.Where(section => section.Kind == "ext_resource" && section.Attributes.GetValueOrDefault("path") == "res://Stats/StatGrowth.cs")
-			.Select(section => section.Attributes.GetValueOrDefault("id"))
-			.FirstOrDefault();
-
-		var growths = new Dictionary<string, StatGrowthValues>();
-		var used = new HashSet<string>();
-
-		foreach (string world in Worlds)
-		{
-			Match reference = Regex.Match(resource.Values.GetValueOrDefault(world, ""), "^SubResource\\(\"(.+)\"\\)$");
-			Section growth = reference.Success
-				? sections.FirstOrDefault(section => section.Kind == "sub_resource" && section.Attributes.GetValueOrDefault("id") == reference.Groups[1].Value)
-				: null;
-
-			if (growth == null)
-			{
-				problems.Add($"no stats for the {world} world.");
-				continue;
-			}
-
-			if (!used.Add(reference.Groups[1].Value))
-				problems.Add($"the {world} world shares its stats with another world.");
-
-			if (growthScript == null || growth.Values.GetValueOrDefault("script") != $"ExtResource(\"{growthScript}\")")
-				problems.Add($"the {world} world's stats are not a StatGrowth.");
-
-			var numbers = new Dictionary<string, double>();
-
-			foreach ((string name, string written) in growth.Values.Where(pair => pair.Key != "script" && !pair.Key.StartsWith("metadata/", StringComparison.Ordinal)))
-			{
-				if (!ExpectedGrowthProperties.Contains(name))
-					problems.Add($"the {world} world writes '{name}', which StatGrowth does not have.");
-				else if (!double.TryParse(written, NumberStyles.Float, CultureInfo.InvariantCulture, out double number))
-					problems.Add($"the {world} world's {name} is '{written}', not a number.");
-				else
-					numbers.Add(name, number);
-			}
-
-			try
-			{
-				StatLine Line(string stat) => StatLine.From(numbers.GetValueOrDefault(stat + "Base"), numbers.GetValueOrDefault(stat + "Growth"));
-
-				growths.Add(world, new StatGrowthValues(Line("HealthPoints"), Line("AttackDamage"), Line("Armor"), Line("ManaPoints"), Line("Agility"), Line("Luck"), Line("HitRate")));
-			}
-			catch (ArgumentException exception)
-			{
-				problems.Add($"the {world} world: {exception.Message}");
-			}
-		}
-
-		string Text(string name) => Regex.Match(resource.Values.GetValueOrDefault(name, ""), "^\"(.*)\"$").Groups[1].Value;
-
-		string id = Text("Id");
-
-		if (!int.TryParse(resource.Values.GetValueOrDefault("RealAge", "0"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int realAge))
-			problems.Add($"RealAge is '{resource.Values["RealAge"]}', not a whole number.");
-
-		if (Text("NameKey") != $"speaker.{id}")
-			problems.Add($"the NameKey is '{Text("NameKey")}', not 'speaker.{id}'.");
-
-		if (problems.Count > 0)
-			return (null, problems);
-
-		try
-		{
-			return (new CharacterValues(id, Text("NameKey"), realAge, growths["Real"], growths["Fantasy"], growths["Nightmare"], skills["Real"], skills["Fantasy"], skills["Nightmare"]), problems);
-		}
-		catch (ArgumentException exception)
-		{
-			problems.Add(exception.Message);
-			return (null, problems);
-		}
-	}
-
-	private static Dictionary<string, string> CharacterFiles() =>
-		Directory.EnumerateFiles(ProjectFiles.GameDirectory, "*.tres", SearchOption.AllDirectories)
-			.Where(path => !Path.GetRelativePath(ProjectFiles.GameDirectory, path).StartsWith(".godot"))
-			.OrderBy(path => path, StringComparer.Ordinal)
-			.Select(path => (File: Path.GetRelativePath(ProjectFiles.GameDirectory, path).Replace('\\', '/'), Text: File.ReadAllText(path)))
-			.Where(file => file.Text.Contains("script_class=\"CharacterData\""))
-			.ToDictionary(file => file.File, file => file.Text);
+	private static (CharacterValues Character, List<string> Problems) Read(string text) => CharacterReader.Read(text, SkillReader.Files());
 
 	[Fact]
 	public void TheResource_ExportsTheValuesThisTestKnows()
 	{
 		// When this fails, a property was added to or removed from CharacterData: update the
-		// list above and CharacterData.ToValues together.
-		Assert.Equal(ExpectedProperties, EnemyDataTests.ExportedProperties(ProjectFiles.ReadText("Characters", "CharacterData.cs")));
+		// reader's list and CharacterData.ToValues together.
+		Assert.Equal(CharacterReader.Properties, EnemyDataTests.ExportedProperties(ProjectFiles.ReadText("Characters", "CharacterData.cs")));
 	}
 
 	[Fact]
 	public void TheGrowthResource_ExportsTheValuesThisTestKnows()
 	{
 		// When this fails, a property was added to or removed from StatGrowth: update the
-		// list above and StatGrowth.ToValues together.
-		Assert.Equal(ExpectedGrowthProperties, StatTuningTests.ExportedProperties(ProjectFiles.ReadText("Stats", "StatGrowth.cs")));
+		// reader's list and StatGrowth.ToValues together.
+		Assert.Equal(CharacterReader.GrowthProperties, StatTuningTests.ExportedProperties(ProjectFiles.ReadText("Stats", "StatGrowth.cs")));
 	}
 
 	[Fact]
 	public void EveryCharacter_IsOneTheRulesAccept_WithAnIdOfItsOwn()
 	{
-		Dictionary<string, string> files = CharacterFiles();
+		Dictionary<string, string> files = CharacterReader.Files();
 		var problems = new List<string>();
 		var ids = new Dictionary<string, string>();
 
@@ -234,7 +81,7 @@ public class CharacterDataTests
 		// The demo's groups are tuned to 20 HP and 4 attack, which PlayerStats had until
 		// #90: alone, the protagonist wins demo_patrol and never demo_wall or
 		// demo_showcase (measured in #104 over 5000 seeds).
-		(CharacterValues hero, List<string> problems) = Read(CharacterFiles()["Characters/demo_hero.tres"]);
+		(CharacterValues hero, List<string> problems) = Read(CharacterReader.Files()["Characters/demo_hero.tres"]);
 
 		Assert.Empty(problems);
 		Assert.Equal(20, hero.StatsAt(World.Fantasy, 1).HealthPoints);
@@ -295,6 +142,23 @@ public class CharacterDataTests
 		Assert.Equal(TestTuning.Stats(healthPoints: 15, hitRate: 85), character.StatsAt(World.Nightmare, 1));
 	}
 
+	[Fact]
+	public void Read_GivesEachStatItsOwnNumbers()
+	{
+		// Seven stats in a row, all numbers: two swapped would still be a character. So each
+		// base and each growth is different here.
+		string written = string.Concat(new[] { "HealthPoints", "AttackDamage", "Armor", "ManaPoints", "Agility", "Luck", "HitRate" }
+			.Select((stat, i) => $"{stat}Base = {i + 1}.0\n{stat}Growth = {(i + 1) * 10}.0\n"));
+
+		string sample = Sample.Replace("\r\n", "\n").Replace("HealthPointsBase = 20.0\nAttackDamageBase = 4.0\nAttackDamageGrowth = 0.5\nLuckGrowth = 0.29\n", written);
+
+		(CharacterValues character, List<string> problems) = Read(sample);
+
+		Assert.Empty(problems);
+		Assert.Equal(new BaseStats(healthPoints: 1, attackDamage: 2, armor: 3, manaPoints: 4, agility: 5, luck: 6, hitRate: 7), character.StatsAt(World.Fantasy, 1));
+		Assert.Equal(new BaseStats(healthPoints: 11, attackDamage: 22, armor: 33, manaPoints: 44, agility: 55, luck: 66, hitRate: 77), character.StatsAt(World.Fantasy, 2));
+	}
+
 	[Theory]
 	[InlineData("Id = \"sample\"\nNameKey = \"speaker.sample\"", "Id = \"Sample\"\nNameKey = \"speaker.Sample\"", "lowercase")]
 	[InlineData("NameKey = \"speaker.sample\"", "NameKey = \"enemy.sample\"", "NameKey")]
@@ -326,7 +190,7 @@ public class CharacterDataTests
 	{
 		// Nothing heals in the Real world and there is almost no combat there, so no
 		// placeholder has a skill in it. Focusing and meditating are every member's.
-		Dictionary<string, CharacterValues> characters = CharacterFiles().Values.Select(text => Read(text).Character).ToDictionary(character => character.Id);
+		Dictionary<string, CharacterValues> characters = CharacterReader.Files().Values.Select(text => Read(text).Character).ToDictionary(character => character.Id);
 
 		string[] Ids(string id, World world) => characters[id].SkillsIn(world).Select(skill => skill.Id).ToArray();
 
@@ -383,7 +247,7 @@ public class CharacterDataTests
 	[Fact]
 	public void Read_FindsTheSkillsOfASample_InEachWorld()
 	{
-		(CharacterValues character, List<string> problems) = Read(SampleWithSkills, SampleSkills);
+		(CharacterValues character, List<string> problems) = CharacterReader.Read(SampleWithSkills, SampleSkills);
 
 		Assert.Empty(problems);
 		Assert.Equal(new[] { "sample_hit" }, character.SkillsIn(World.Real).Select(skill => skill.Id));
@@ -405,7 +269,7 @@ public class CharacterDataTests
 	{
 		Assert.Contains(from, SampleWithSkills);
 
-		(CharacterValues character, List<string> problems) = Read(SampleWithSkills.Replace(from, to), SampleSkills);
+		(CharacterValues character, List<string> problems) = CharacterReader.Read(SampleWithSkills.Replace(from, to), SampleSkills);
 
 		Assert.Null(character);
 		Assert.Contains(problems, problem => problem.Contains(expectedProblem, StringComparison.Ordinal));

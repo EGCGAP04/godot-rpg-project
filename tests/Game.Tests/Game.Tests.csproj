@@ -124,4 +124,23 @@
     <Compile Include="..\..\Game\Localization\LocalizationValidator.cs" Link="GameLogic\LocalizationValidator.cs" />
   </ItemGroup>
 
+  <!--
+    The readers of the game's .tres files, shared with the tools. They are sources and
+    not a library for the same reason as above: a library would bring its own copy of
+    every game class it reads, and to the compiler those would be other types.
+  -->
+  <ItemGroup>
+    <Compile Include="..\..\tools\GameData\*.cs" LinkBase="GameData" />
+    <Using Include="GodotRPGProject.GameData" />
+  </ItemGroup>
+
+  <!--
+    The balance simulator, as sources too. Its Program.cs stays out: it is the one file that
+    does nothing but run the rest, and it would bring a second entry point in.
+  -->
+  <ItemGroup>
+    <Compile Include="..\..\tools\BalanceSimulator\*.cs" Exclude="..\..\tools\BalanceSimulator\Program.cs" LinkBase="BalanceSimulator" />
+    <Using Include="GodotRPGProject.BalanceSimulator" />
+  </ItemGroup>
+
 </Project>

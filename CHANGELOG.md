@@ -44,6 +44,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Two presets for trying fights: `lose_to_the_wall.json`, which loses in any world, and `fight_patrol.json`, which wins with a member knocked out and the others hurt. Every preset of the project is now applied in a test, not only checked
 - The debug overlay sets a character's health and mana
 - A Defeat and Healing section and a Pause section in `docs/CONVENTIONS.md`
+- **A balance simulator, `tools/BalanceSimulator/`,** which runs the combat core thousands of times without Godot and prints a report: for each group of enemies, party and level, how many fights are won, in how many rounds, with how much health and how many items left, and where each side's hits were decided. `dotnet run -c Release --project tools/BalanceSimulator` runs it over every group. It only reports: choosing the numbers stays a person's decision
+- Three ways of playing the party's side to compare: `attack`, which only attacks; `sensible`, which heals whoever is badly hurt and otherwise hits as hard as it can; and `random`, which walks the game's own menu picking anything but fleeing
+- A run of the simulator repeats from its seed, and any fight of it from its own: the report names the first odd ending, the longest fight and the first one cut short, and `--seed` runs one alone and shows its log, with the game's own lines. The game plays the same fight from that seed, given the same party and the same orders
+- `tools/GameData/`, which reads the game's files without the engine, for the simulator and the tests alike, and refuses a game with one file wrong saying everything that is
+- A test that requires every project to be in the solution, and an export to build only the game
+- A Balance Simulator section in `docs/CONVENTIONS.md`
 
 ### Changed
 
@@ -63,7 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The README's *License* section says what the new license allows and how to ask for commercial permission, and a new *Contributing* note says under which terms a contribution is accepted
 - In English, a combatant who goes down is now *knocked out*; the Spanish keeps *cae*
 - Nothing heals the party in the Real world: its characters cannot have a skill that heals there, its starting inventory gives no item that does, and a fight there leaves out any such item. Enemies are not bound by it
-- Test dependency bumped by Dependabot: `Microsoft.NET.Test.Sdk` 18.11.0 -> 18.12.0
+- Test dependencies bumped by Dependabot: `Microsoft.NET.Test.Sdk` 18.11.0 -> 18.13.0 and `xunit.runner.visualstudio` 4.0.1 -> 4.0.2
+- The readers the tests rebuild the game's `.tres` files with moved from the test classes to `tools/GameData/`. What the tests check is the same
 - The docs, and a few comments, brought up to date where reviews found them behind: what `Autoloads/` holds, how `Main` starts a conversation, where a conversation can live (directly in `Dialogue/Conversations/`, the only folder `ConversationLoader` reads), and which test checks an enemy's id
 - Two tests made strict: the one on a stick's strength now fails if `DirectionResolver` stops clamping it, and the one on the roster's references fails on a character referenced without a uid instead of skipping it. A copy of the enemy id test in `GameFlagsTests`, which `EnemyDataTests` already covers whole, is gone
 - The experience a fight gives is told apart by its outcome like every other place, so a new outcome cannot give experience in silence, and `EncounterValues` asks every caller whether the group can be fled

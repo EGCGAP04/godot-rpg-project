@@ -12,7 +12,7 @@
 
 🚧 In development — core systems phase.
 
-The cycle is playable end to end: walk through the Real, Fantasy and Nightmare worlds in turn, move between them, and watch the cycle counter advance. Touching an enemy starts a turn-based fight of the whole party against a group of enemies: each round every member is told to attack, defend, focus or meditate, or the party tries to flee, the round plays out in a log, and a fight won gives experience to the members still standing. In the Real world, a neighbor can be talked to by facing it and pressing `confirm`; one answer skips that night's dream, and the next morning remembers which answer was given. A friend there joins the party if asked, and a newcomer in the Fantasy world offers to take the friend's place. While exploring, `open_menu` (Tab) opens a status screen with each party member's level and base stats in the current world. Every text is in Spanish and English, and the game starts in the system's language. In a debug build, F3 opens an overlay to inspect and change the decision registry's flags, take and restore snapshots of them and of the party, change the party and see its derived stats, jump to any world and cycle, and switch the language. All art is placeholder (solid-colour rectangles and tinted tiles).
+The cycle is playable end to end: walk through the Real, Fantasy and Nightmare worlds in turn, move between them, and watch the cycle counter advance. Touching an enemy starts a turn-based fight of the whole party against a group of enemies: each round every member is told to attack, use a skill or an item, or defend, or the party tries to flee, the round plays out in a log, and a fight won gives experience to the members still standing. In the Real world, a neighbor can be talked to by facing it and pressing `confirm`; one answer skips that night's dream, and the next morning remembers which answer was given. A friend there joins the party if asked, and a newcomer in the Fantasy world offers to take the friend's place. While exploring, `open_menu` (Tab) opens a status screen with each party member's level and base stats in the current world. Every text is in Spanish and English, and the game starts in the system's language. In a debug build, F3 opens an overlay to inspect and change the decision registry's flags, take and restore snapshots of them and of the party, change the party and see its derived stats, jump to any world and cycle, and switch the language. All art is placeholder (solid-colour rectangles and tinted tiles).
 
 This is a personal learning project, with no deadline, developed following professional version control and code organization standards.
 
@@ -43,7 +43,7 @@ dotnet build --configuration Debug
 
 Use `Debug`: Godot-generated solutions don't define a `Release` configuration, only `Debug`, `ExportDebug` and `ExportRelease`.
 
-The rules that do not need the engine — combat, the world/cycle progression, movement direction, the dialogue format, the translation tables, the decision registry, the stat formulas, how characters grow and level up, the party, and what the status screen shows — are covered by unit tests that run without it. Some of them check every conversation, every translation table, every data file and every character in the project, so a broken conversation, a missing translation, a misspelt flag or a character with a misspelt stat fails the build. The solution includes the test project, so from the same `Game/` folder:
+The rules that do not need the engine — combat, the world/cycle progression, movement direction, the dialogue format, the translation tables, the decision registry, the stat formulas, how characters grow and level up, the party, skills and items, and what the status screen shows — are covered by unit tests that run without it. Some of them check every conversation, every translation table, every data file and every character in the project, so a broken conversation, a missing translation, a misspelt flag or a character with a misspelt stat fails the build. The solution includes the test project and the tools, so from the same `Game/` folder:
 
 ```bash
 dotnet test "Godot RPG Project.sln" --configuration Debug
@@ -56,6 +56,12 @@ In a debug build, F3 opens a debug overlay that shows every flag of the decision
 ```bash
 godot --path . -- --preset res://Debug/Presets/no_fantasy.json
 godot --path . -- --preset res://Debug/Presets/with_friend.json
+```
+
+The same rules can be run without Godot to see how the fights come out. From the root of the repository, this simulates thousands of fights of each group of enemies and prints a report: who wins, in how many rounds and where the damage goes, for three ways of playing. The *Balance Simulator* section of [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) says how to ask it for less, and how to read it:
+
+```bash
+dotnet run -c Release --project tools/BalanceSimulator
 ```
 
 ## Project Structure
@@ -81,8 +87,11 @@ godot-rpg-project/
 │   ├── UI/             # dialogue box, status screen, screen fade
 │   └── World/          # the three worlds and what stands in them
 ├── docs/               # conventions and the full file tree
-└── tests/              # unit tests, outside res:// on purpose
-    └── Game.Tests/
+├── tests/              # unit tests, outside res:// on purpose
+│   └── Game.Tests/
+└── tools/              # programs that run the game's rules without Godot
+    ├── BalanceSimulator/ # simulates fights and reports how they come out
+    └── GameData/       # the readers of the game's files, shared with the tests
 ```
 
 [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) lists every file. For architectural conventions (naming, node communication patterns, scene structure), see [docs/CONVENTIONS.md](docs/CONVENTIONS.md). The [wiki](https://github.com/EGCGAP04/godot-rpg-project/wiki) gathers, on one page, links to every part of the documentation and to the milestones and releases.
