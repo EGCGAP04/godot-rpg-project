@@ -15,7 +15,7 @@ using Godot;
 /// </para>
 /// <para>
 /// It is a <c>Control</c> rather than a <c>CanvasLayer</c> so the host decides where
-/// it sits: <c>Combat</c> is already a <c>CanvasLayer</c> and adds it as its last
+/// it sits: <c>CombatScreen</c> is already a <c>CanvasLayer</c> and adds it as its last
 /// child, while <c>Main</c> puts it on a HUD layer of its own.
 /// </para>
 /// </remarks>
@@ -50,9 +50,9 @@ public partial class ScreenFade : ColorRect
 	/// Parking state there is safe only when nothing can start a fade on this instance
 	/// while that callback is still pending. <c>Main</c> does park its transition flag
 	/// there, and what keeps it safe is a rule, not a number of callers: every request
-	/// that fades <c>Main</c>'s instance (a world exit, the debug tooling's jump) first
-	/// passes <c>ConversationRules.CanTransition</c>, which refuses while a transition
-	/// is under way, and combat owns a separate instance. Anything new that fades
+	/// that fades <c>Main</c>'s instance (a world exit, the debug tooling's jump, the
+	/// reload after a defeat) first passes <c>ConversationRules.CanTransition</c>, which
+	/// refuses while a transition is under way, and combat owns a separate instance. Anything new that fades
 	/// <c>Main</c>'s instance has to pass the same check.
 	/// </remarks>
 	public void FadeTo(float alpha, Action onFinished = null)

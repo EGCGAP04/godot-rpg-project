@@ -48,7 +48,7 @@ public class PartyEditsTests
 	{
 		PartyState party = TestRoster.Party();
 		SetLevel(party, Hero, World.Fantasy, 5);
-		party.FullHeal(Hero, World.Fantasy);
+		party.HealEveryone(World.Fantasy);
 
 		SetLevel(party, Hero, World.Fantasy, 2);
 

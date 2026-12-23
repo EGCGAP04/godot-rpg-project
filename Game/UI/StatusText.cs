@@ -8,7 +8,7 @@ using System;
 /// </summary>
 /// <remarks>
 /// The stats' names are keys of their own, <c>ui.stat.*</c>, apart from the screen's,
-/// because the combat screen will name the same stats.
+/// because the combat screen names two of them too.
 /// </remarks>
 public static class StatusText
 {

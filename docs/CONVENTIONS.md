@@ -60,7 +60,7 @@ Drop `--verify-no-changes` to have it apply the fixes instead of just reporting 
 
 Godot offers several ways for nodes to communicate. This project follows a consistent default to avoid mixing styles as it grows:
 
-- **Signals** are the default for communication **between different scenes** (e.g. a `Combat` scene notifying `UI` that HP changed). Signals decouple nodes from each other — the emitter doesn't need to know who's listening.
+- **Signals** are the default for communication **between different scenes** (e.g. an `Enemy` notifying its world that the player touched it, or the combat screen notifying `Main` that the fight is over). Signals decouple nodes from each other — the emitter doesn't need to know who's listening.
 - **Direct references** are only used for **tight parent-child relationships within the same scene** (e.g. `Player.cs` accessing its own child `AnimationPlayer`), where the coupling doesn't matter because those nodes will always exist together.
 - **Autoloads** hold global state that needs to persist across scene changes (e.g. `GameState`). Godot autoloads aren't automatically globally accessible in C# like they are in GDScript, so every Autoload script exposes a static `Instance` property set in **`_EnterTree()`**:
   ```csharp
@@ -127,7 +127,7 @@ Three fixes that look obviously right were tried and **measured to fail**, each 
 - waiting a physics frame between moving the player and adding the world;
 - removing the player from the tree, adding the world, then reattaching the player — an exact replica of the start-up ordering that does work.
 
-What works is refusing the trigger: `Main` ignores combat requests while a transition is in flight and for `CombatCooldown` after one completes. Both were confirmed active at the instant the phantom arrived. This is the same mechanism already used after a lost fight. Until #105 the same trade-off came with it: a player who genuinely landed on an enemy at the new world's spawn was not pulled into a fight either, because `body_entered` does not fire again once the cooldown lapses. Now the check at the cooldown's end pulls them in a second after arriving, and it does not bring the phantom back: a second later the phantom pair is gone, and the check finds nothing (measured with an enemy where the player stood in the outgoing world, and one at the incoming world's spawn). Right after a respawn, `OverlapsBody` still reads the stale pair, as #40 found; a second later it no longer does.
+What works is refusing the trigger: `Main` ignores combat requests while a transition is in flight and for `CombatCooldown` after one completes. Both were confirmed active at the instant the phantom arrived. This is the same mechanism already used after a fight that ends without a reload. Until #105 the same trade-off came with it: a player who genuinely landed on an enemy at the new world's spawn was not pulled into a fight either, because `body_entered` does not fire again once the cooldown lapses. Now the check at the cooldown's end pulls them in a second after arriving, and it does not bring the phantom back: a second later the phantom pair is gone, and the check finds nothing (measured with an enemy where the player stood in the outgoing world, and one at the incoming world's spawn). Right after the player is moved, `OverlapsBody` still reads the stale pair, as #40 found; a second later it no longer does.
 
 **Do not "simplify" this by removing the guards and relying on ordering.** It has been tried.
 
@@ -643,7 +643,7 @@ A resource is a Godot type, so an engine-free class cannot take one. When plain 
 
 ## Stat Formulas
 
-`Game/Stats/` holds the formulas that turn a combatant's base stats into what a fight uses. The debug overlay's party panel calls them, and so does the combat core's damage pipeline (accuracy, then evasion, then critical, then armor). See *Combat Core*. Expect M8 to change them.
+`Game/Stats/` holds the formulas that turn a combatant's base stats into what a fight uses. The debug overlay's party panel calls them, and so does the combat core's damage pipeline (accuracy, then evasion, then critical, then armor). See *Combat Core*.
 
 | File | What it is |
 |---|---|
@@ -755,7 +755,7 @@ The six numbers (base, exponent and highest level, for each of the two worlds) a
 - **Each world has its list of skills,** `RealSkills`, `FantasySkills` and `NightmareSkills`, each skill a reference to its file, once at most in a list. `CharacterValues.SkillsIn(world)` gives one. **Nothing heals in the Real world,** so its list refuses a skill that heals, life steal included.
 - **A character written by hand has no `uid://`** until the editor saves the file, like a scene. The editor may also reorder the worlds inside the file and rename their ids, which changes nothing.
 
-The three characters in the folder (`demo_hero`, `demo_friend` and `demo_newcomer`) are **placeholders**, like M6's demo conversation: enough to build and test the party with. The placeholder protagonist starts the Fantasy world with the 20 HP and 4 attack that `PlayerStats` had, so the two enemies keep giving one win and one loss.
+The three characters in the folder (`demo_hero`, `demo_friend` and `demo_newcomer`) are **placeholders**, like M6's demo conversation: enough to build and test the party with. The placeholder protagonist starts the Fantasy world with the 20 HP and 4 attack that `PlayerStats` had, and a test keeps them there: every measurement of the fights starts from them (see [Balance Simulator](#balance-simulator)).
 
 ## The Party
 
@@ -797,7 +797,7 @@ Being in the roster is not being in the party. The party starts with the protago
 
 - **Progress is per character and per world.** Everyone starts at `StartingLevel(world)` with everything full.
 - **Stats are still computed, never stored.** `StatsOf(id, world)` computes the `BaseStats` at the level the character has there now.
-- **Health points and mana points stay between 0 and what the level gives.** `SetHealthPoints` and `SetManaPoints` clamp, so callers never have to. `FullHeal` gives both back to one character, and `HealEveryone(world)` to the whole roster in a world, raising `ProgressChanged` once for each character it changed (see [Defeat and Healing](#defeat-and-healing)).
+- **Health points and mana points stay between 0 and what the level gives.** `SetHealthPoints` and `SetManaPoints` clamp, so callers never have to. `HealEveryone(world)` gives both back to the whole roster in a world, raising `ProgressChanged` once for each character it changed (see [Defeat and Healing](#defeat-and-healing)).
 - **Levelling up does not heal.** A level reached raises what the health points and mana points can be, and leaves the ones the character has as they are.
 - **`ProgressChanged` fires only on a real change,** and once everything the call changes has its value, like the registry's `FlagChanged`.
 
@@ -881,7 +881,7 @@ A skill and an item are data, built in #106: a resource for each, authored as a 
 
 - `CountOf(world, id)`; `Add(world, id, count)`, which stops at the most and answers how many went in; and `Spend(world, id, count)`, which throws `InvalidOperationException` and changes nothing when there are fewer. An unknown item or world throws `ArgumentException` everywhere, and a negative count is refused.
 - **`ItemsChanged(world)` fires only on a real change,** once everything the call changes has its value.
-- **The snapshot goes by world** (`InventorySnapshot`, a list of `WorldInventory`), because the worlds are not saved alike: entering the Nightmare will keep that world's inventory to give it back on a defeat (#107, M9). `TakeSnapshot()` takes the three, `TakeSnapshot(world)` one. **`Restore` replaces only the worlds the snapshot carries,** an item it leaves out going to 0, and is strict and atomic, as the party's is: `CheckSnapshot` refuses the whole snapshot before anything changes, and the event fires once for each world that changed, in the worlds' order.
+- **The snapshot goes by world** (`InventorySnapshot`, a list of `WorldInventory`), because a defeat gives back one: `Main` keeps a world's inventory as it was on entering it (see [Defeat and Healing](#defeat-and-healing)), and M9 will save the Nightmare's apart from the others. `TakeSnapshot()` takes the three, `TakeSnapshot(world)` one. **`Restore` replaces only the worlds the snapshot carries,** an item it leaves out going to 0, and is strict and atomic, as the party's is: `CheckSnapshot` refuses the whole snapshot before anything changes, and the event fires once for each world that changed, in the worlds' order.
 
 The `Inventory` autoload builds it in `_EnterTree` from the catalogue and the starting inventory, and re-emits the event as the signal `ItemsChanged(World world)`. It is registered after `Party` and before `DebugTools`, which reaches it for its snapshots. Outside code uses `Inventory.Instance.State`. Items come from the starting inventory and the debug overlay; from dialogue later. They are only used in a fight, for now.
 

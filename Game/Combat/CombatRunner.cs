@@ -106,7 +106,7 @@ public sealed record PendingEnemyAttack(CombatantId Attacker, CombatantId Target
 /// </item>
 /// <item>
 /// In a round the party flees, one roll for the escape, after the turn order's and before
-/// any turn. It is the only roll an order other than an attack makes.
+/// any turn. Defending, focusing and meditating roll nothing.
 /// </item>
 /// </list>
 /// <para>
@@ -697,7 +697,7 @@ public sealed class CombatRunner
 		if (target.IsDown)
 			target = PickStanding(_enemies);
 
-		// Enemies only attack: none of them defends.
+		// An enemy attacks or uses a skill, and never defends.
 		BaseStats attacking = AttackingStats(actor);
 		AttackResult result = _pipeline.Resolve(attacking, target.Stats, attacking.AttackDamage, ActionKind.Attack, _random, defending: false);
 		Apply(actor, target, result, result.Damage, drain: null);

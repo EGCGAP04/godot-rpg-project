@@ -85,6 +85,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - Combat v1: `Combat.cs`, `combat.tscn`, `CombatResolver` and `CombatResultText`, with their tests and the `ui.combat.hp` text
+- `PartyState.FullHeal`, which nothing in the game used any more: `HealEveryone` heals on entering a world
 
 ### Fixed
 

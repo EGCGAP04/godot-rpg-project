@@ -34,8 +34,8 @@ public sealed record WorldInventory(World World, IReadOnlyList<ItemCount> Items)
 /// item it holds. It holds ids and numbers only.
 /// </summary>
 /// <remarks>
-/// By world, because the worlds are not saved alike: entering the Nightmare will keep that
-/// world's inventory as it was, to give it back on a defeat (#107, M9). So a snapshot may
+/// By world, because a defeat gives back one: <c>Main</c> keeps a world's inventory as it was
+/// on entering it, and M9 will save the Nightmare's apart from the others. So a snapshot may
 /// carry one world, two or all three, and restoring it replaces only those.
 /// </remarks>
 /// <param name="Worlds">Each world once, in any order.</param>

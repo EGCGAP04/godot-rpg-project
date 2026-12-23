@@ -135,7 +135,7 @@ public class SnapshotShelfTests
 		party.Dismiss("abe");
 		party.Recruit("bea");
 		party.Award(World.Fantasy, 100);
-		party.FullHeal(TestRoster.Hero, World.Fantasy);
+		party.HealEveryone(World.Fantasy);
 		state.AddToCounter("test.visits", 4);
 		shelf.Restore(state, party, Bag(), "saved");
 

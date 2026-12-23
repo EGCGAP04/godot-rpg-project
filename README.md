@@ -12,7 +12,7 @@
 
 🚧 In development — core systems phase.
 
-The cycle is playable end to end: walk through the Real, Fantasy and Nightmare worlds in turn, move between them, and watch the cycle counter advance. Touching an enemy starts a turn-based fight of the whole party against a group of enemies: each round every member is told to attack, use a skill or an item, or defend, or the party tries to flee, the round plays out in a log, and a fight won gives experience to the members still standing. In the Real world, a neighbor can be talked to by facing it and pressing `confirm`; one answer skips that night's dream, and the next morning remembers which answer was given. A friend there joins the party if asked, and a newcomer in the Fantasy world offers to take the friend's place. While exploring, `open_menu` (Tab) opens a status screen with each party member's level and base stats in the current world. Every text is in Spanish and English, and the game starts in the system's language. In a debug build, F3 opens an overlay to inspect and change the decision registry's flags, take and restore snapshots of them and of the party, change the party and see its derived stats, jump to any world and cycle, and switch the language. All art is placeholder (solid-colour rectangles and tinted tiles).
+The cycle is playable end to end: walk through the Real, Fantasy and Nightmare worlds in turn, move between them, and watch the cycle counter advance. Touching an enemy starts a turn-based fight of the whole party against a group of enemies: each round every member is told to attack, use a skill or an item, or defend, or the party tries to flee, the round plays out in a log, and a fight won gives experience to the members still standing; losing one starts the world again from its beginning. In the Real world, a neighbor can be talked to by facing it and pressing `confirm`; one answer skips that night's dream, and the next morning remembers which answer was given. A friend there joins the party if asked, and a newcomer in the Fantasy world offers to take the friend's place. While exploring, `open_menu` (Tab) opens a status screen with each party member's level and base stats in the current world. Every text is in Spanish and English, and the game starts in the system's language. In a debug build, F3 opens an overlay to inspect and change the decision registry's flags, take and restore snapshots of them, of the party and of its items, change the party and the items, see the derived stats, jump to any world and cycle, and switch the language. All art is placeholder (solid-colour rectangles and tinted tiles).
 
 This is a personal learning project, with no deadline, developed following professional version control and code organization standards.
 
@@ -51,11 +51,12 @@ dotnet test "Godot RPG Project.sln" --configuration Debug
 
 CI runs this on every pull request into `main` and every push to it, along with `dotnet format --verify-no-changes`, so a formatting mismatch fails the build too. CodeQL also scans the C# code and the workflows on those same events and once a week, and reports what it finds as code scanning alerts rather than failing the build.
 
-In a debug build, F3 opens a debug overlay that shows every flag of the decision registry and lets them be changed, takes and restores snapshots, changes the party and shows its derived stats, jumps to any world and cycle, and switches the language. A run can also start in a chosen state from the command line, with a preset from `Game/Debug/Presets/`; the *Debug Tooling* section of [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) has the syntax:
+In a debug build, F3 opens a debug overlay that shows every flag of the decision registry and lets them be changed, takes and restores snapshots, changes the party and its items and shows the derived stats, jumps to any world and cycle, and switches the language. A run can also start in a chosen state from the command line, or straight in a fight, with a preset from `Game/Debug/Presets/` or with arguments; the *Debug Tooling* section of [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) has the syntax:
 
 ```bash
 godot --path . -- --preset res://Debug/Presets/no_fantasy.json
 godot --path . -- --preset res://Debug/Presets/with_friend.json
+godot --path . -- --world fantasy --fight demo_patrol --seed 12
 ```
 
 The same rules can be run without Godot to see how the fights come out. From the root of the repository, this simulates thousands of fights of each group of enemies and prints a report: who wins, in how many rounds and where the damage goes, for three ways of playing. The *Balance Simulator* section of [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) says how to ask it for less, and how to read it:
@@ -79,10 +80,12 @@ godot-rpg-project/
 │   ├── Decisions/      # the decision registry and its flag catalogue
 │   ├── Dialogue/       # the dialogue format, its runner and its validators
 │   ├── Enemy/          # enemies, their groups and their data
+│   ├── Items/          # the items and the inventory of each world
 │   ├── Localization/   # translation tables, in English and Spanish
 │   ├── Party/          # the party's state
 │   ├── Player/         # the player and 4-directional movement
 │   ├── Shared/         # cross-feature scripts, fonts and theme
+│   ├── Skills/         # the skills, and the effects they share with the items
 │   ├── Stats/          # stat formulas, growth and experience
 │   ├── UI/             # dialogue box, status screen, screen fade
 │   └── World/          # the three worlds and what stands in them

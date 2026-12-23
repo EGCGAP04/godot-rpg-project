@@ -39,7 +39,7 @@ public partial class DialogueBox : CanvasLayer
 
 	/// <summary>
 	/// Hands over the conversation to show, already started. Called before the box enters
-	/// the tree, as <c>Main</c> sets a combat's enemy before adding it.
+	/// the tree, as <c>Main</c> sets a fight's group before adding its screen.
 	/// </summary>
 	public void Begin(DialogueRunner runner)
 	{
