@@ -3,8 +3,12 @@
 version: 2
 
 updates:
-  # The test project is the only one with real PackageReferences (xunit,
-  # Microsoft.NET.Test.Sdk, xunit.runner.visualstudio).
+  # The test project is the only one with PackageReferences (xunit,
+  # Microsoft.NET.Test.Sdk, xunit.runner.visualstudio). Do not add an entry for
+  # /Game: Dependabot finds the solution there and expands it to every project it
+  # lists, this one included, so each update came as two pull requests. Nor would
+  # it bring Godot's: Godot.NET.Sdk is pinned through the Sdk attribute, for which
+  # it never opened one, and its version is bumped by hand with the editor.
   - package-ecosystem: "nuget"
     directory: "/tests/Game.Tests"
     schedule:
@@ -20,18 +24,6 @@ updates:
       test-dependencies:
         patterns:
           - "*"
-
-  # The game project pins Godot.NET.Sdk through the Sdk attribute rather than a
-  # PackageReference. Dependabot may or may not act on that; it costs nothing to
-  # watch, and the Godot version is bumped by hand with the editor either way.
-  - package-ecosystem: "nuget"
-    directory: "/Game"
-    schedule:
-      interval: "weekly"
-    labels:
-      - "chore"
-    commit-message:
-      prefix: "chore"
 
   - package-ecosystem: "github-actions"
     directory: "/"
