@@ -27,7 +27,7 @@ public partial class EffectData : Resource
 	[Export]
 	public int PerLevelPercent { get; set; }
 
-	/// <summary>Only for damage: the share of the damage done that heals whoever did it, as a percentage.</summary>
+	/// <summary>Only for damage: the share of the health its target lost that heals whoever did it, as a percentage.</summary>
 	[Export]
 	public int DrainPercent { get; set; }
 

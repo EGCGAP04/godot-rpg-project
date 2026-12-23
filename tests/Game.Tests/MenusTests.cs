@@ -101,4 +101,20 @@ public class MenusTests
 			Assert.True(keep > guard, $"{menu.Key}: it keeps Godot's navigation before the overlay's guard, so the overlay would lose it.");
 		});
 	}
+
+	/// <summary>
+	/// The box outlives its conversation by the rest of the frame. A press it let through
+	/// then reached the character in front of the player, who started it again (measured
+	/// headless in #130).
+	/// </summary>
+	[Fact]
+	public void TheDialogueBox_KeepsEveryPress_OnceTheConversationIsOver()
+	{
+		string input = Menus()["UI/DialogueBox.cs"];
+		Match end = Regex.Match(input, @"if \(_runner\.Step == DialogueStep\.End\)\s*\{\s*GetViewport\(\)\.SetInputAsHandled\(\);\s*return;\s*\}");
+
+		Assert.True(end.Success, "The box does not keep the presses that reach it once the conversation is over.");
+		Assert.True(end.Index > input.IndexOf(Guard, StringComparison.Ordinal), "The box keeps those presses before the overlay's guard, so the overlay would lose them.");
+		Assert.Single(Regex.Matches(input, @"DialogueStep\.End"));
+	}
 }

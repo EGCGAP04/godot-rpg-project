@@ -56,7 +56,7 @@ public partial class DialogueBox : CanvasLayer
 
 	public override void _Input(InputEvent @event)
 	{
-		if (_runner == null || _runner.Step == DialogueStep.End)
+		if (_runner == null)
 			return;
 
 		// Both directions are read on every event, before the overlay's guard, so the
@@ -69,6 +69,16 @@ public partial class DialogueBox : CanvasLayer
 		// behind it (measured headless, #75). In a release build there is no overlay.
 		if (DebugTools.Instance?.IsOpen == true)
 			return;
+
+		// The box is freed at the end of the frame, so a press that comes in the same frame as
+		// the one that ended the conversation still reaches it. It keeps that press from the
+		// game, or the character in front of the player would start the conversation again
+		// (measured headless, #130).
+		if (_runner.Step == DialogueStep.End)
+		{
+			GetViewport().SetInputAsHandled();
+			return;
+		}
 
 		// The options are labels, so Godot's own navigation has no focus to move here
 		// today; the box keeps those events anyway, as every menu does (#120).

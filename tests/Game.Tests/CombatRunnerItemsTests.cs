@@ -154,6 +154,18 @@ public class CombatRunnerItemsTests
 	}
 
 	[Fact]
+	public void AnItemsLifeSteal_CountsTheHealthTheTargetHadLeft()
+	{
+		var random = new ScriptedCombatRandom().Hit();
+		CombatRunner runner = Start(random, OneOfEach, new[] { Member(100, 10, 30, healthLeft: 50) }, Foe(100, 5, 10, healthLeft: 3));
+
+		CombatEvent[] events = PlayRound(runner, Use(0, Leech, E(0)));
+
+		Assert.Equal(new Drained(P(0), 1, 51), Assert.Single(events.OfType<Drained>()));
+		random.RequireUsedUp();
+	}
+
+	[Fact]
 	public void AFightThatEnds_HalfWayThroughAnItem_EndsThere()
 	{
 		var random = new ScriptedCombatRandom().Hit().Hit();

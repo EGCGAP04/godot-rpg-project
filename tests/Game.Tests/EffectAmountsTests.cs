@@ -149,9 +149,9 @@ public class EffectAmountsTests
 	[InlineData(0, 100, 0)]
 	[InlineData(150, 10, 15)]
 	[InlineData(50, 0, 0)]
-	public void LifeSteal_IsAShareOfTheDamageDone_RoundedDown_WithNoMinimum(int drainPercent, int damageDone, int expected)
+	public void LifeSteal_IsAShareOfTheHealthLost_RoundedDown_WithNoMinimum(int drainPercent, int healthLost, int expected)
 	{
-		Assert.Equal(expected, EffectAmounts.Drain(Effect(EffectKind.AttackDamage, 100, drainPercent: drainPercent), damageDone));
+		Assert.Equal(expected, EffectAmounts.Drain(Effect(EffectKind.AttackDamage, 100, drainPercent: drainPercent), healthLost));
 	}
 
 	[Fact]
@@ -161,7 +161,7 @@ public class EffectAmountsTests
 	}
 
 	[Fact]
-	public void LifeSteal_RefusesANegativeDamage()
+	public void LifeSteal_RefusesANegativeLoss()
 	{
 		Assert.Throws<ArgumentOutOfRangeException>(() => EffectAmounts.Drain(Effect(EffectKind.AttackDamage, 100, drainPercent: 50), -1));
 	}
