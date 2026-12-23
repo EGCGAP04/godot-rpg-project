@@ -1077,7 +1077,7 @@ dotnet run -c Release --project tools/BalanceSimulator -- --fight demo_wall --pa
 | `--party` | The members' ids with commas, the protagonist first | Two parties: the protagonist alone, and the first four of the roster |
 | `--levels` | One level, or a range such as `1-6`. Not in the Real world, where a level is an age | `1-3` |
 | `--strategy` | `attack`, `sensible` or `random` | The three |
-| `--fights` | The fights of each row | 10000 |
+| `--fights` | The fights of each row, up to 10000000 | 10000 |
 | `--max-rounds` | The rounds a fight is given before it is cut short | 200 |
 | `--run-seed` | The seed every fight's seed is drawn from | 1 |
 | `--seed` | The seed of one fight, as in the game. Runs that fight alone and shows its log; `--fight`, `--party`, one level and `--strategy` have to say which | A report is run |
@@ -1105,6 +1105,8 @@ The distance between them is what says something about a fight. `attack` close t
 
 It is Markdown, in English: one table with the wins of each strategy, and then a section for each group and party.
 
+- **The margin of the win shares** is half of a 95% interval at 50%, where it is widest: 95 times in 100, the share over endless fights is that close or closer.
+- **`100.0%` is every fight and `0.0%` is none.** A share that only rounds to either is written `>99.9%` or `<0.1%`, so a row that offers a first loss never says it won them all.
 - **Won** is over every fight, those cut short included. **Rounds** is over the fights that ended. **HP left, Items left and Knocked out** are over the fights won, as the party really leaves them (`CombatAftermath`): whoever was knocked out leaves with 1 HP. A dash is an average over no fights.
 - **The second table** says where each side's hits were decided, attacks and skills together: the accuracy failed, they were evaded, or they landed, critical or plain. Its damage is per fight, and counts what a blow did past the target's last health point.
 - **What it does not say:** how much armor and defending took off, nor whether a hit fell to the minimum damage. `AttackResult` does not carry them, and the core's contract is not enlarged for a report. The overlay's party panel shows the armor's reduction, which is the same in every fight.

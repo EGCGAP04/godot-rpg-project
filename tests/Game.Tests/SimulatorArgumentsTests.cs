@@ -50,6 +50,12 @@ public class SimulatorArgumentsTests
 	}
 
 	[Fact]
+	public void TheMostFights_AreTaken()
+	{
+		Assert.Equal(SimulatorArguments.MostFights, Parse("--fights 10000000").Fights);
+	}
+
+	[Fact]
 	public void InTheRealWorld_ThereIsOneRowPerParty_AndNoLevels()
 	{
 		Assert.Equal(new int?[] { null }, Parse("--world real").Levels);
@@ -77,6 +83,8 @@ public class SimulatorArgumentsTests
 	[InlineData("--fights 0", "'--fights 0' is not a whole number from 1")]
 	[InlineData("--fights 1.5", "'--fights 1.5' is not a whole number from 1")]
 	[InlineData("--fights 10,000", "'--fights 10,000' is not a whole number from 1")]
+	[InlineData("--fights 10000001", "'--fights 10000001' is not a whole number from 1 to 10000000")]
+	[InlineData("--fight wall --party hero --levels 1-2147483647 --strategy attack --seed 1", "it needs one level, and '--levels 1-2147483647' is more")]
 	[InlineData("--max-rounds 0", "'--max-rounds 0' is not a whole number from 1")]
 	[InlineData("--run-seed -1", "'--run-seed -1' is not a whole number from 0")]
 	[InlineData("--run-seed 2147483648", "'--run-seed 2147483648' is not a whole number from 0 to 2147483647")]

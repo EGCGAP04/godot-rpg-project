@@ -128,6 +128,8 @@ public class BalanceCommandTests
 	[InlineData("--party demo_friend", "A party starts with the protagonist, 'demo_hero'.")]
 	[InlineData("--party demo_hero,zoe", "There is no character called 'zoe'. The game has: demo_hero, ")]
 	[InlineData("--levels 98-100 --fights 1", "Levels in the Fantasy world go from 1 to 99, and 100 is not one.")]
+	[InlineData("--levels 1-2147483647 --fights 1", "Levels in the Fantasy world go from 1 to 99, and 100 is not one.")]
+	[InlineData("--fights 2147483647", "command line: '--fights 2147483647' is not a whole number from 1 to 10000000.")]
 	public void WhatIsWrong_StopsItWithExitCode1_BeforeAnyFight(string line, string problem)
 	{
 		(int exitCode, string output, string errors) = Run(line);

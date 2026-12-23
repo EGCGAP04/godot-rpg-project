@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tools/GameData/`, which reads the game's files without the engine, for the simulator and the tests alike, and refuses a game with one file wrong saying everything that is
 - A test that requires every project to be in the solution, and an export to build only the game
 - A Balance Simulator section in `docs/CONVENTIONS.md`
+- A test that goes over every reference between the project's scenes and resources: the file is there, and the uid is that file's. Godot loads by the uid, so a wrong one loaded another file in silence. No two files may share one, either
 
 ### Changed
 
@@ -73,6 +74,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nothing heals the party in the Real world: its characters cannot have a skill that heals there, its starting inventory gives no item that does, and a fight there leaves out any such item. Enemies are not bound by it
 - Test dependencies bumped by Dependabot: `Microsoft.NET.Test.Sdk` 18.11.0 -> 18.13.0 and `xunit.runner.visualstudio` 4.0.1 -> 4.0.2
 - The readers the tests rebuild the game's `.tres` files with moved from the test classes to `tools/GameData/`. What the tests check is the same
+- The readers in `tools/GameData/` refuse a file with two `[resource]` sections, naming it, instead of stopping the program with an exception, and a group or a roster that names a file by the uid of another
+- The balance simulator takes 10,000,000 fights a row at most, refuses a range of levels that goes past the highest one without counting it out first, says what its margin of error means, and writes `>99.9%` or `<0.1%` for a share that only rounds to all or to nothing
 - The docs, and a few comments, brought up to date where reviews found them behind: what `Autoloads/` holds, how `Main` starts a conversation, where a conversation can live (directly in `Dialogue/Conversations/`, the only folder `ConversationLoader` reads), and which test checks an enemy's id
 - Two tests made strict: the one on a stick's strength now fails if `DirectionResolver` stops clamping it, and the one on the roster's references fails on a character referenced without a uid instead of skipping it. A copy of the enemy id test in `GameFlagsTests`, which `EnemyDataTests` already covers whole, is gone
 - The experience a fight gives is told apart by its outcome like every other place, so a new outcome cannot give experience in silence, and `EncounterValues` asks every caller whether the group can be fled

@@ -68,9 +68,24 @@ public static class ResourceText
 		return sections;
 	}
 
-	/// <summary>The <c>[resource]</c> section, which holds the resource the file is, or null.</summary>
-	internal static ResourceSection Resource(List<ResourceSection> sections) =>
-		sections.SingleOrDefault(section => section.Kind == "resource");
+	/// <summary>
+	/// The <c>[resource]</c> section, which holds the resource the file is, or null with the
+	/// reason in <paramref name="problem"/>. A file has one: a second is what a badly solved
+	/// merge leaves.
+	/// </summary>
+	internal static ResourceSection Resource(List<ResourceSection> sections, out string problem)
+	{
+		ResourceSection[] found = sections.Where(section => section.Kind == "resource").ToArray();
+
+		problem = found.Length switch
+		{
+			0 => "no [resource] section.",
+			1 => null,
+			_ => $"it has {found.Length} [resource] sections, and a file holds one resource."
+		};
+
+		return problem == null ? found[0] : null;
+	}
 
 	/// <summary>The id a file gives the script at <paramref name="path"/>, or null when it does not use it.</summary>
 	internal static string ScriptId(List<ResourceSection> sections, string path) =>
@@ -138,13 +153,6 @@ public static class ResourceText
 	/// </summary>
 	/// <param name="files">The files it may name, by their path inside <c>Game/</c>.</param>
 	/// <param name="kind">What those files are, such as "a skill file".</param>
-	/// <remarks>
-	/// A reference carries a uid exactly when the file it names has one, and then that same
-	/// uid. One that is another file's would load that file, whatever the path says; one
-	/// missing where the file has a uid was written by hand, since the editor writes it on
-	/// every reference it saves. A file written by hand has no uid until the editor saves it,
-	/// and then the references to it are named by their path alone.
-	/// </remarks>
 	internal static (string File, string Text)? ReferencedFile(List<ResourceSection> sections, string reference, IReadOnlyDictionary<string, string> files, string what, string kind, List<string> problems)
 	{
 		ResourceSection target = ExtResource(sections, reference);
@@ -156,17 +164,40 @@ public static class ResourceText
 			return null;
 		}
 
-		string own = Sections(text).FirstOrDefault(section => section.Kind == "gd_resource")?.Attributes.GetValueOrDefault("uid");
-		string given = target.Attributes.GetValueOrDefault("uid");
-
-		if (given != own)
+		if (UidProblem(target, file, OwnUid(text), what) is string problem)
 		{
-			problems.Add(own == null
-				? $"{what} names {file} as {given}, and that file has no uid yet."
-				: $"{what} names {file} {(given == null ? "with no uid" : $"as {given}")}, and that file's uid is {own}.");
+			problems.Add(problem);
 			return null;
 		}
 
 		return (file, text);
+	}
+
+	/// <summary>The uid a <c>.tres</c> or a <c>.tscn</c> gives itself in its heading, or null.</summary>
+	internal static string OwnUid(string text) =>
+		Sections(text).FirstOrDefault(section => section.Kind is "gd_resource" or "gd_scene")?.Attributes.GetValueOrDefault("uid");
+
+	/// <summary>
+	/// What is wrong with the uid a reference carries, starting with <paramref name="what"/>,
+	/// or null when it is right.
+	/// </summary>
+	/// <param name="own">The uid of the file it names, or null when that file has none.</param>
+	/// <remarks>
+	/// A reference carries a uid exactly when the file it names has one, and then that same
+	/// uid. One that is another file's would load that file, whatever the path says; one
+	/// missing where the file has a uid was written by hand, since the editor writes it on
+	/// every reference it saves. A file written by hand has no uid until the editor saves it,
+	/// and then the references to it are named by their path alone.
+	/// </remarks>
+	internal static string UidProblem(ResourceSection reference, string file, string own, string what)
+	{
+		string given = reference.Attributes.GetValueOrDefault("uid");
+
+		if (given == own)
+			return null;
+
+		return own == null
+			? $"{what} names {file} as {given}, and that file has no uid yet."
+			: $"{what} names {file} {(given == null ? "with no uid" : $"as {given}")}, and that file's uid is {own}.";
 	}
 }

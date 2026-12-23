@@ -26,10 +26,10 @@ public static class SkillReader
 	{
 		var problems = new List<string>();
 		List<ResourceSection> sections = ResourceText.Sections(text);
-		ResourceSection resource = ResourceText.Resource(sections);
+		ResourceSection resource = ResourceText.Resource(sections, out string missing);
 
 		if (resource == null)
-			return (null, new List<string> { "no [resource] section." });
+			return (null, new List<string> { missing });
 
 		var numbers = new Dictionary<string, int>();
 

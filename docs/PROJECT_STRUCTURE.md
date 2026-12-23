@@ -369,6 +369,7 @@ godot-rpg-project/
 │       ├── PauseReasonsTests.cs
 │       ├── PoText.cs               # writes small .po tables for tests
 │       ├── ProjectFiles.cs         # finds Game/ and its data files from inside a test run
+│       ├── ProjectReferencesTests.cs # every reference between scenes and resources names a file there is, by its own uid
 │       ├── RandomStrategyTests.cs
 │       ├── ScriptedCombatRandom.cs # the dice of the combat tests: rolls written by hand
 │       ├── ScriptedCombatRandomTests.cs

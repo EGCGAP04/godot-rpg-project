@@ -35,10 +35,10 @@ public static class ItemReader
 	{
 		var problems = new List<string>();
 		List<ResourceSection> sections = ResourceText.Sections(text);
-		ResourceSection resource = ResourceText.Resource(sections);
+		ResourceSection resource = ResourceText.Resource(sections, out string missing);
 
 		if (resource == null)
-			return (null, new List<string> { "no [resource] section." });
+			return (null, new List<string> { missing });
 
 		int target = 0;
 
@@ -72,10 +72,10 @@ public static class ItemReader
 	{
 		var problems = new List<string>();
 		List<ResourceSection> sections = ResourceText.Sections(text);
-		ResourceSection resource = ResourceText.Resource(sections);
+		ResourceSection resource = ResourceText.Resource(sections, out string missing);
 
 		if (resource == null)
-			return (null, new List<string> { "no [resource] section." });
+			return (null, new List<string> { missing });
 
 		foreach (string name in resource.Properties.Select(pair => pair.Key).Where(name => !CatalogueProperties.Contains(name)))
 			problems.Add($"it writes '{name}', which ItemCatalogue does not have.");
@@ -113,10 +113,10 @@ public static class ItemReader
 
 		var problems = new List<string>();
 		List<ResourceSection> sections = ResourceText.Sections(text);
-		ResourceSection resource = ResourceText.Resource(sections);
+		ResourceSection resource = ResourceText.Resource(sections, out string missing);
 
 		if (resource == null)
-			return (null, new List<string> { "no [resource] section." });
+			return (null, new List<string> { missing });
 
 		foreach (string name in resource.Properties.Select(pair => pair.Key).Where(name => !StartingProperties.Contains(name)))
 			problems.Add($"it writes '{name}', which StartingInventory does not have.");
