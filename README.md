@@ -19,7 +19,7 @@ This is a personal learning project, with no deadline, developed following profe
 ## Tech stack
 
 - **Engine:** Godot 4.6.2
-- **Language:** C# (.NET 8)
+- **Language:** C# (.NET 10)
 - **Genre:** Turn-based RPG, with possible real-time combat exceptions later on
 - **Base resolution:** 640x360, in a window that opens at twice that size (1280x720); everything is laid out at 640x360 and drawn at the window's size, so text stays sharp
 - **Tile size:** 16x16 px
@@ -27,7 +27,7 @@ This is a personal learning project, with no deadline, developed following profe
 ## Requirements to run the project
 
 - [Godot 4.6.2 (.NET/Mono version)](https://godotengine.org/download)
-- [.NET SDK 8.0](https://dotnet.microsoft.com/download) or newer
+- [.NET SDK 10.0](https://dotnet.microsoft.com/download/dotnet/10.0)
 
 ## How to open the project
 
