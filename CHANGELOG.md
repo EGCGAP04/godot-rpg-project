@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
 ### Added
 
 - The engine-free core of combat v2, in `Combat/`, covered by unit tests
@@ -17,20 +19,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `CombatRunner`, which plays a fight a round at a time. It takes an order for every standing member, works the round out, and stops on each enemy attack until it is answered with the damage taken, so a fight where the player dodges in real time can answer with another number. An attack whose target went down moves to another standing enemy by a roll, and the fight ends when a whole side is down
 - `ScriptedCombatRandom`, in the test project: rolls written by hand, so no combat test is statistical
 - A Combat Core section in `docs/CONVENTIONS.md`
-- **The combat screen: the whole party fights a whole group from the map.** Each round every member standing is given an order, attack for now, with a target chosen among the enemies standing; `cancel` goes back a step. The round then plays out in a log, a line at a time, with the health on screen falling with the text, and `confirm` hurries it. The result comes in pages
+- **The combat screen: the whole party fights a whole group from the map.** Each round every member standing is given an order, with a target when it needs one; `cancel` goes back a step. The round then plays out in a log, a line at a time, with the health on screen falling with the text, and `confirm` hurries it. The result comes in pages
 - Groups of enemies: `EncounterData`, a resource in `Enemy/Encounters/` with from one enemy to four, the same kind more than once if wanted. Two of one kind are told apart on screen by a letter, *Strong Enemy A* and *Strong Enemy B*, and a group's experience is the sum of its enemies'
 - Four placeholder enemies, each showing one stage of the damage pipeline (armor, evasion, luck and a low hit rate), and three groups for the demo: `demo_patrol` and `demo_wall` where the weak and the strong enemy stood, and `demo_showcase`, in a room of its own on the map
 - `CombatTuning`, combat's own numbers as a resource, editable in the Inspector in `Combat/combat_tuning.tres`, with a test that requires the file to write every value
 - `CombatLineup` and `CombatAftermath`, engine-free, which take the party into a fight and write back what it left
 - `OrderEntry`, `CombatantNames`, `CombatLog` and `CombatResultPages`, engine-free: the menu's way through a round, the combatants' names, the log's lines and the result's pages
-- The combat screen's text in English and Spanish
+- The combat screen's text in English and Spanish. Whoever goes down is *knocked out* in one, and *cae* in the other
 - **Four more commands in a fight: defend, focus, meditate and flee.** A member who defends takes half the damage for the whole round, from its start, so an enemy faster than them does not get in first. One who focuses hits half as hard again for the three rounds after, and the screen shows the rounds left under their name. One who meditates gets back a quarter of their most mana, at least 1. Fleeing is the whole party's, chosen from any member's menu, with one roll against the escape rate before anyone acts: if it fails, the party loses the round. The numbers are provisional, in `Combat/combat_tuning.tres`
 - Meditating is offered only to a member below their most mana, and fleeing only in a fight that can be fled; the menu shows the rest disabled, and the focus passes over them
 - A fled fight is a third outcome, recorded in the history as `fled` and counted in a new counter, `combat.escapes`. Nobody gains experience from it, the enemy stays on the map and the player where they were
 - `EncounterData.CannotFlee`, for a group that cannot be fled; `demo_wall` is one
 - A test that puts every outcome of a fight through every place that tells them apart, so a new one cannot pass for an old one
 - **Skills with mana, and items, in a fight.** Skills and items are data, in `Skills/` and `Items/`: a target (one foe, one ally or every foe) and a list of effects, from damage drawn from the attack or fixed and growing with the level, to a heal of a share of the most health or a fixed one; a damage effect can steal life, a share of the health its target really lost. Their damage goes through the pipeline as a skill's, and heals roll nothing
-- The command row is *Attack*, *Skills*, *Items*, *Defend* and *Flee*: focusing and meditating are the first entries of the list of skills. A list opens as a grid where the log is, and an order can be aimed at an ally, oneself included
+- The commands are a row, walked with left and right like the enemies: *Attack*, *Skills*, *Items*, *Defend* and *Flee*. Focusing and meditating are the first entries of the list of skills. A list opens as a grid where the log is, and an order can be aimed at an ally, oneself included
 - A skill's mana is paid when its turn comes, and an item is spent then; two members cannot be given the last one. An item whose target went down before the turn is not used and not spent; a heal aimed at an ally who went down moves to the ally most hurt
 - Enemies use skills too, chosen by weights; each hit of an enemy's skill on a member is answered as an attack is
 - An inventory per world, in the new `Inventory` autoload, with a starting inventory: three potions in the Fantasy world and one in the Nightmare. The debug overlay edits it, and its snapshots keep it
@@ -47,7 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A balance simulator, `tools/BalanceSimulator/`,** which runs the combat core thousands of times without Godot and prints a report: for each group of enemies, party and level, how many fights are won, in how many rounds, with how much health and how many items left, and where each side's hits were decided. `dotnet run -c Release --project tools/BalanceSimulator` runs it over every group. It only reports: choosing the numbers stays a person's decision
 - Three ways of playing the party's side to compare: `attack`, which only attacks; `sensible`, which heals whoever is badly hurt and otherwise hits as hard as it can; and `random`, which walks the game's own menu picking anything but fleeing
 - A run of the simulator repeats from its seed, and any fight of it from its own: the report names the first odd ending, the longest fight and the first one cut short, and `--seed` runs one alone and shows its log, with the game's own lines. The game plays the same fight from that seed, given the same party and the same orders
-- `tools/GameData/`, which reads the game's files without the engine, for the simulator and the tests alike, and refuses a game with one file wrong saying everything that is
+- `tools/GameData/`, which reads the game's files without the engine, for the simulator and the tests alike, and refuses a game with one file wrong saying everything that is: a file with two `[resource]` sections, or one that names another by a third one's uid, included
+- The simulator's report says what its margin of error means, and writes `>99.9%` or `<0.1%` for a share that only rounds to all or to nothing. A row takes 10,000,000 fights at most, and a range of levels that goes past the highest one is refused
 - A test that requires every project to be in the solution, and an export to build only the game
 - A Balance Simulator section in `docs/CONVENTIONS.md`
 - A test that goes over every reference between the project's scenes and resources: the file is there, and the uid is that file's. Godot loads by the uid, so a wrong one loaded another file in silence. No two files may share one, either
@@ -64,21 +67,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The history of fights records the group fought and each of its enemies, and its outcome is `Won`, `Lost` or `Fled` instead of a yes or no. The debug overlay lists a fight as `Fantasy, cycle 1: demo_patrol (weak, demo_clumsy), won`
 - `PartyState.PreviewAward` and `Award` can be told which members receive the experience
 - **An enemy the player still touches when the cooldown after a fight ends starts its fight then.** Before, a contact refused by the cooldown was never reported again, so a player who fled and stayed on the enemy, or who landed on one at a new world's spawn, stood on it with no fight. Stepping away before the cooldown ends still avoids it
-- The combat screen's commands are a row, walked with left and right like the enemies, and the screen moved up a little to fit a fourth line under each member
 - An enemy on the map that carries no group no longer starts a fight: `Main` logs the error instead, and the combat screen falls back to `demo_patrol` only when it runs on its own
 - The tree of every file in the repository moved from the README to a document of its own, `docs/PROJECT_STRUCTURE.md`. The README keeps a short tree of the folders, with a line on each, and a link to the full one
 - The pull request template and the Docs Issue form now name `docs/PROJECT_STRUCTURE.md` as the tree to keep up to date
 - **The license changed from MIT to the [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0).** From this change on, the project may be used, modified and shared for noncommercial purposes only, every copy must carry the license's terms and the `Required Notice` line at the top of `LICENSE`, and commercial use needs the maintainer's permission. Everything published before this change, the versions up to `v0.4.0` included, was released under MIT and stays available under it
 - The README's *License* section says what the new license allows and how to ask for commercial permission, and a new *Contributing* note says under which terms a contribution is accepted
-- In English, a combatant who goes down is now *knocked out*; the Spanish keeps *cae*
 - Nothing heals the party in the Real world: its characters cannot have a skill that heals there, its starting inventory gives no item that does, and a fight there leaves out any such item. Enemies are not bound by it
 - Test dependencies bumped by Dependabot: `Microsoft.NET.Test.Sdk` 18.11.0 -> 18.13.0 and `xunit.runner.visualstudio` 4.0.1 -> 4.0.2
 - The readers the tests rebuild the game's `.tres` files with moved from the test classes to `tools/GameData/`. What the tests check is the same
-- The readers in `tools/GameData/` refuse a file with two `[resource]` sections, naming it, instead of stopping the program with an exception, and a group or a roster that names a file by the uid of another
-- The balance simulator takes 10,000,000 fights a row at most, refuses a range of levels that goes past the highest one without counting it out first, says what its margin of error means, and writes `>99.9%` or `<0.1%` for a share that only rounds to all or to nothing
 - Dependabot watches the test project and no longer `Game/`: it found the solution there and opened a second pull request for each update of the test packages
 - The docs, and a few comments, brought up to date where reviews found them behind: what `Autoloads/` holds, how `Main` starts a conversation, where a conversation can live (directly in `Dialogue/Conversations/`, the only folder `ConversationLoader` reads), and which test checks an enemy's id
-- Two tests made strict: the one on a stick's strength now fails if `DirectionResolver` stops clamping it, and the one on the roster's references fails on a character referenced without a uid instead of skipping it. A copy of the enemy id test in `GameFlagsTests`, which `EnemyDataTests` already covers whole, is gone
+- The test on a stick's strength now fails if `DirectionResolver` stops clamping it. A copy of the enemy id test in `GameFlagsTests`, which `EnemyDataTests` already covers whole, is gone
 - The experience a fight gives is told apart by its outcome like every other place, so a new outcome cannot give experience in silence, and `EncounterValues` asks every caller whether the group can be fled
 - More tests over the fight's endings: a failed flee that ends in a loss, the result's pages at four and five lines, and the counters of fights belonging to a playthrough
 
@@ -91,14 +90,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **One push of the analog stick moved a menu several steps:** Godot sends a motion every time the stick moves, and every one past the deadzone read as a new press, so the combat screen, the status screen and a conversation's choices ended up on an option more or less at random. A push is now one press, as a key or a D-pad button is: it counts when the stick is pushed past half way, and the stick has to come back below 0.3 before it counts again, so a stick trembling at the threshold does not press twice. Keys, buttons and walking are unchanged
 - **A gradual push of the stick still moved a menu two steps, holding an arrow key ran along it, and Space chose a command in a fight:** Godot's own focus navigation read the stick before the menu counted a press, took every repeat of an arrow, and pressed the focused button on Space. Menus now keep those events from it, so the stick, the arrows and WASD move one step per press and Space does nothing in a menu. The debug overlay navigates as before
-- A stick let go while the debug overlay was open stayed pushed for the menu behind it, so the first push after closing the overlay did nothing
 - Closing the status screen with two keys in the same frame logged an error
 - **Two presses of `confirm` in the same frame reopened the conversation they ended,** and its effects applied again: the second one passed through the dialogue box to the character in front of the player
-- The damage pipeline accepted a kind of action that does not exist whenever the attack missed; it now refuses one before any roll
 - **With the debug overlay open during a fight's fade out, the world ran behind it:** the end of the fight unpaused the tree, and the player could walk. A forced conversation that started with the overlay open was unpaused when it closed, too. Both stay paused now
-- **A fight with nobody standing left the game paused on a black screen.** It is refused before anything pauses, with an error in the log, and a combat screen that fails to start is freed instead of pausing the game behind it
+- **A combat screen that failed to start left the game paused behind it.** It is freed instead, and a fight with nobody standing is refused before anything pauses; either leaves an error in the log
 - Restoring a snapshot with a missing list of flags, counters or fights failed halfway, or with a `NullReferenceException`; it is refused before anything changes
-- The result of a fight announced experience when nobody was left to receive it
 - The debug overlay's list of fights did not follow a restored snapshot with the same totals, its lists showed a row twice for a frame, the party panel was rebuilt several times for one press, and its unticked boxes could hardly be told from the panel
 
 ## [0.4.0] - 2026-11-16
@@ -322,7 +318,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Combat could be triggered more than once (two overlapping enemies, or a re-trigger before the deferred start ran), leaking an orphaned overlay on a permanently paused tree and crashing when the first fight resolved
 - `.editorconfig` declared spaces for C# files while every file in the project is tab-indented, which would have introduced mixed indentation
 
-[Unreleased]: https://github.com/EGCGAP04/godot-rpg-project/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/EGCGAP04/godot-rpg-project/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/EGCGAP04/godot-rpg-project/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/EGCGAP04/godot-rpg-project/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/EGCGAP04/godot-rpg-project/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/EGCGAP04/godot-rpg-project/compare/v0.1.0...v0.2.0
