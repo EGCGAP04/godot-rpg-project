@@ -324,7 +324,7 @@ godot-rpg-project/
 │       ├── EffectValuesTests.cs
 │       ├── EncounterDataTests.cs   # every group's file makes a group; every enemy on a map carries one
 │       ├── EncounterValuesTests.cs
-│       ├── EnemyDataTests.cs       # every enemy writes its name, HP and experience
+│       ├── EnemyDataTests.cs       # every enemy's file makes an enemy the rules accept, with an id of its own
 │       ├── EnemyValuesTests.cs
 │       ├── ExperienceCurveTests.cs
 │       ├── ExperienceCurvesTests.cs
